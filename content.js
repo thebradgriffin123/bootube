@@ -3162,8 +3162,11 @@ function processCaptionData(data, isTranslated) {
               let exactEnd = startSec + evDurationSec;
               
               const hasMicroWordOffsets = charTimes.length > 1 && (charTimes[charTimes.length - 1] - charTimes[0]) > 0.05;
+              let usedMicroOffsets = false;
+              let spokenDurationSec = evDurationSec;
               if (hasMicroWordOffsets && charMap.length >= matchIndex + word.length) {
                   // ASR automatic captions with micro word-offsets
+                  usedMicroOffsets = true;
                   const startCharIdx = charMap[matchIndex];
                   const endCharIdx = charMap[matchIndex + word.length - 1];
                   if (startCharIdx < charTimes.length && endCharIdx < charTimes.length) {
@@ -3174,35 +3177,51 @@ function processCaptionData(data, isTranslated) {
                       exactEnd = exactStart + 3.0;
                   }
               } else {
-                  // Uploaded / manual captions without per-character offsets: linearly interpolate word position within cue duration!
+                  // YouTube unified ASR / uploaded / manual captions without per-character offsets:
+                  // YouTube's dDurationMs is visual on-screen linger duration (often 5.5s-8s overlapping
+                  // the next 1-2 cues), NOT spoken duration. Cap spokenDurationSec at the next spoken cue's
+                  // start time and a realistic speaking-rate ceiling so words are never pushed seconds late!
                   const textLen = cleanText.length || 1;
+                  for (let nextIdx = i + j + 1; nextIdx < data.events.length; nextIdx++) {
+                    const nextEv = data.events[nextIdx];
+                    if (nextEv && nextEv.tStartMs !== undefined && nextEv.segs && nextEv.segs.some(s => (s.utf8 || '').trim().length > 0)) {
+                      const nextStartSec = nextEv.tStartMs / 1000;
+                      if (nextStartSec > startSec + 0.25) {
+                        spokenDurationSec = Math.min(spokenDurationSec, nextStartSec - startSec);
+                        break;
+                      }
+                    }
+                  }
+                  const maxSpeechSec = Math.max(2.5, textLen / 10.0);
+                  spokenDurationSec = Math.min(spokenDurationSec, maxSpeechSec);
+
                   const pctStart = matchIndex / textLen;
                   const pctEnd = (matchIndex + word.length) / textLen;
-                  exactStart = startSec + pctStart * evDurationSec;
-                  exactEnd = startSec + pctEnd * evDurationSec;
+                  exactStart = startSec + pctStart * spokenDurationSec;
+                  exactEnd = startSec + pctEnd * spokenDurationSec;
               }
               
-              let exactPadStart = 0.5;
-              let exactPadEnd = 0.6;
+              let exactPadStart = usedMicroOffsets ? 0.5 : 1.0;
+              let exactPadEnd = usedMicroOffsets ? 0.6 : 0.7;
               if (muteAggressiveness === 1) {
-                exactPadStart = 0.3;
-                exactPadEnd = 0.4;
+                exactPadStart = usedMicroOffsets ? 0.3 : 0.75;
+                exactPadEnd = usedMicroOffsets ? 0.4 : 0.5;
               } else if (muteAggressiveness === 3) {
-                exactPadStart = 1.0;
-                exactPadEnd = 1.0;
+                exactPadStart = usedMicroOffsets ? 1.0 : 1.6;
+                exactPadEnd = usedMicroOffsets ? 1.0 : 1.0;
               }
               paddedStart = Math.max(0, exactStart - exactPadStart);
               paddedEnd = exactEnd + exactPadEnd;
             }
             
-            if (word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord') {
+            if (word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'my god' || word === 'oh my god' || word === 'goddamn' || word === 'god damn' || word === 'god damn you' || word === 'christ' || word === "christ's" || word === 'lord') {
                 const extraPad = 0.4;
                 paddedStart = Math.max(0, paddedStart - extraPad);
                 paddedEnd = paddedEnd + extraPad;
             }
             
             muteZones.push({ start: paddedStart, end: paddedEnd, word: word });
-            console.log(`🤬 [Censor] Zone caught! ${paddedStart.toFixed(2)} - ${paddedEnd.toFixed(2)} | Word: "${word}" | Text: "${combinedText.trim()}"`);
+            console.log(`🤬 [Censor] Zone caught! ${paddedStart.toFixed(2)} - ${paddedEnd.toFixed(2)} (cueStart: ${startSec.toFixed(2)}s, rawDur: ${evDurationSec.toFixed(2)}s) | Word: "${word}" | Text: "${combinedText.trim()}"`);
             return true;
          });
       }
