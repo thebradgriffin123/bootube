@@ -215,6 +215,59 @@
 
   // MAIN WORLD Zero-Flash Subtitle Mask & Shadow DOM Auto-Injector
   let mainWorldHideCC = false;
+  const trackedFandangoTracks = new Set();
+
+  function getFandangoHideCss() {
+    return `
+      /* Architect Solution: Always Hide Fandango Captions & Native VTTCue Tracks (Zero Corner Pop-up / Zero Flash) */
+      .shaka-text-container, .shaka-text-container *, .shaka-text-wrapper, .shaka-text-wrapper *, .shaka-text-region, .shaka-text-region *, [class*="shaka-text"], [class*="shaka-text"] *, [class*="shaka-text"] span, [class*="shaka-text"] div, [class*="vudu-subtitle"], [class*="vudu-subtitle"] *, [class*="vudu-cue"], [class*="vudu-cue"] *, [class*="vudu-text"], [class*="vudu-text"] *, [class*="vudu-caption"], [class*="vudu-caption"] *, [class*="playback__subtitles"], [class*="playback__subtitles"] *, [data-bootube-hidden="true"], [data-bootube-hidden="true"] *, [data-bootube-fandango-caption-root="true"], [data-bootube-fandango-caption-root="true"] * { display: none !important; color: transparent !important; background: transparent !important; background-color: transparent !important; text-shadow: none !important; font-size: 0px !important; line-height: 0px !important; max-height: 0px !important; max-width: 0px !important; min-height: 0px !important; min-width: 0px !important; height: 0px !important; width: 0px !important; opacity: 0 !important; visibility: hidden !important; border: none !important; box-shadow: none !important; outline: none !important; padding: 0px !important; margin: 0px !important; clip-path: inset(100%) !important; overflow: hidden !important; pointer-events: none !important; }
+      video::-webkit-media-text-track-container { opacity: 0 !important; visibility: hidden !important; display: none !important; }
+      video::-webkit-media-text-track-display { opacity: 0 !important; visibility: hidden !important; display: none !important; }
+      video::-webkit-media-text-track-region { opacity: 0 !important; visibility: hidden !important; display: none !important; }
+      ::cue, video::cue { color: transparent !important; background-color: transparent !important; text-shadow: none !important; opacity: 0 !important; visibility: hidden !important; font-size: 0px !important; display: none !important; }
+
+      /* Architect Solution: Auto-Hiding Overlay Mask Controller for Fandango Controls */
+      body.bootube-fandango-idle [class*="shaka-controls-overlay"],
+      body.bootube-fandango-idle .shaka-controls-container,
+      body.bootube-fandango-idle .shaka-bottom-controls,
+      body.bootube-fandango-idle .shaka-play-button {
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transition: opacity 0.4s ease-in-out !important;
+      }
+
+      body.bootube-fandango-active [class*="shaka-controls-overlay"]:not(.shaka-text-container):not([class*="shaka-text"]),
+      body.bootube-fandango-active .shaka-controls-container,
+      body.bootube-fandango-active .shaka-bottom-controls,
+      body.bootube-fandango-active .shaka-play-button,
+      body.bootube-fandango-active .shaka-seek-bar-container,
+      body.bootube-fandango-active .shaka-volume-bar-container {
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        transition: opacity 0.15s ease-out !important;
+      }
+    `;
+  }
+
+  function hideFandangoCaptionElement(el) {
+    if (!el || !el.style) return;
+    el.setAttribute('data-bootube-hidden', 'true');
+    el.style.setProperty('transform', 'translate(-9999px, -9999px)', 'important');
+    el.style.setProperty('position', 'absolute', 'important');
+    el.style.setProperty('left', '-9999px', 'important');
+    el.style.setProperty('top', '-9999px', 'important');
+    el.style.setProperty('margin-left', '-9999px', 'important');
+    el.style.setProperty('margin-top', '-9999px', 'important');
+    el.style.setProperty('pointer-events', 'none', 'important');
+    el.style.setProperty('display', 'none', 'important');
+    el.style.setProperty('opacity', '0', 'important');
+    el.style.setProperty('visibility', 'hidden', 'important');
+    el.style.setProperty('font-size', '0px', 'important');
+    el.style.setProperty('color', 'transparent', 'important');
+    el.style.setProperty('background-color', 'transparent', 'important');
+    el.style.setProperty('text-shadow', 'none', 'important');
+  }
 
   if (isFandango) {
     try {
@@ -224,21 +277,11 @@
           try {
             const parentCls = (typeof this.className === 'string' ? this.className : '').toLowerCase();
             const parentId = (typeof this.id === 'string' ? this.id : '').toLowerCase();
-            const isShakaTextContainer = parentCls.includes('shaka-text') || parentCls.includes('vudu-subtitle') || parentCls.includes('vudu-cue') || parentId.includes('shaka-text');
+            const isShakaTextContainer = parentCls.includes('shaka-text') || parentCls.includes('vudu-subtitle') || parentCls.includes('vudu-cue') || parentCls.includes('vudu-text') || parentCls.includes('vudu-caption') || parentCls.includes('playback__subtitles') || parentId.includes('shaka-text') || (this.getAttribute && (this.getAttribute('data-bootube-fandango-caption-root') === 'true' || this.getAttribute('data-bootube-hidden') === 'true'));
             if (isShakaTextContainer) {
-              const isUI = child.querySelector && child.querySelector('button, svg, video, input, .shaka-play-button, .shaka-seek-bar, .shaka-bottom-controls, [class*="control"], [class*="seek"]');
-              if (!isUI && child && child.style) {
-                child.style.setProperty('transform', 'translate(-9999px, -9999px)', 'important');
-                child.style.setProperty('position', 'absolute', 'important');
-                child.style.setProperty('left', '-9999px', 'important');
-                child.style.setProperty('top', '-9999px', 'important');
-                child.style.setProperty('margin-left', '-9999px', 'important');
-                child.style.setProperty('margin-top', '-9999px', 'important');
-                child.style.setProperty('pointer-events', 'none', 'important');
-                child.style.setProperty('display', 'none', 'important');
-                child.style.setProperty('opacity', '0', 'important');
-                child.style.setProperty('visibility', 'hidden', 'important');
-                child.style.setProperty('font-size', '0px', 'important');
+              const isUI = child.querySelector && child.querySelector('button, svg, video, iframe, input, .shaka-play-button, .shaka-seek-bar, .shaka-bottom-controls, [class*="control"], [class*="seek"]');
+              if (!isUI && child.nodeType === 1) {
+                hideFandangoCaptionElement(child);
               }
             }
           } catch(e) {}
@@ -250,32 +293,7 @@
 
   function applyMainWorldHideCCStyle(shouldHide) {
     mainWorldHideCC = shouldHide;
-    const fandangoCss = (shouldHide && isFandango) ? `
-      /* Architect Solution: Auto-Hiding Overlay Mask Controller for Fandango */
-      body.bootube-fandango-idle [class*="shaka-controls-overlay"],
-      body.bootube-fandango-idle .shaka-controls-container,
-      body.bootube-fandango-idle .shaka-bottom-controls,
-      body.bootube-fandango-idle .shaka-play-button,
-      body.bootube-fandango-idle [class*="shaka-text"],
-      body.bootube-fandango-idle [class*="vudu-subtitle"],
-      body.bootube-fandango-idle [class*="playback__subtitles"] {
-        opacity: 0 !important;
-        pointer-events: none !important;
-        transition: opacity 0.4s ease-in-out !important;
-      }
-
-      body.bootube-fandango-active [class*="shaka-controls-overlay"],
-      body.bootube-fandango-active .shaka-controls-container,
-      body.bootube-fandango-active .shaka-bottom-controls,
-      body.bootube-fandango-active .shaka-play-button,
-      body.bootube-fandango-active .shaka-seek-bar-container,
-      body.bootube-fandango-active .shaka-volume-bar-container {
-        opacity: 1 !important;
-        visibility: visible !important;
-        pointer-events: auto !important;
-        transition: opacity 0.15s ease-out !important;
-      }
-    ` : '';
+    const fandangoCss = (shouldHide && isFandango) ? getFandangoHideCss() : '';
 
     const paramountCss = (shouldHide && isParamount) ? `
       /* Architect Solution: Auto-Hiding Overlay Mask Controller for Paramount+ */
@@ -370,31 +388,22 @@
     }
   }
 
-  // Hook Shaka Player TextDisplayer in MAIN WORLD
-  function hookShakaTextDisplayer() {
+  // Capture TextTrack & Shaka cues reliably on Fandango
+  function emitFandangoVttCue(cue) {
+    if (!isFandango || !cue || cue._btBroadcasted) return;
     try {
-      if (window.shaka && window.shaka.text) {
-        if (window.shaka.text.SimpleTextDisplayer && window.shaka.text.SimpleTextDisplayer.prototype && !window.shaka.text.SimpleTextDisplayer.prototype._btHooked) {
-          const origAppend = window.shaka.text.SimpleTextDisplayer.prototype.append;
-          window.shaka.text.SimpleTextDisplayer.prototype.append = function(cues) {
-            if (mainWorldHideCC && !isFandango) return;
-            return origAppend.call(this, cues);
-          };
-          window.shaka.text.SimpleTextDisplayer.prototype._btHooked = true;
-        }
-        if (window.shaka.text.UITextDisplayer && window.shaka.text.UITextDisplayer.prototype && !window.shaka.text.UITextDisplayer.prototype._btHooked) {
-          const origUIAppend = window.shaka.text.UITextDisplayer.prototype.append;
-          window.shaka.text.UITextDisplayer.prototype.append = function(cues) {
-            if (mainWorldHideCC && !isFandango) return;
-            return origUIAppend.call(this, cues);
-          };
-          window.shaka.text.UITextDisplayer.prototype._btHooked = true;
-        }
-      }
-    } catch(e) {}
+      const txt = typeof cue.text === 'string' ? cue.text : (typeof cue.payload === 'string' ? cue.payload : '');
+      const cleanTxt = txt.trim();
+      const s = Number(cue.startTime);
+      const e = Number(cue.endTime);
+      if (!cleanTxt || cleanTxt.includes('#xywh=') || !isFinite(s) || !isFinite(e) || e <= s) return;
+      cue._btBroadcasted = true;
+      broadcastMessage({
+        type: 'BOOTUBE_VTTCUE_ADDED',
+        cue: { startTime: s, endTime: e, text: cleanTxt }
+      });
+    } catch(err) {}
   }
-  hookShakaTextDisplayer();
-  setInterval(hookShakaTextDisplayer, 2000);
 
   // Hook Node.prototype.textContent setter in MAIN WORLD to intercept cue text updates on existing elements
   try {
@@ -405,7 +414,21 @@
           return origTextContentDesc.get.call(this);
         },
         set: function(val) {
-          if (mainWorldHideCC && !isFandango && !isYouTube && !isNetflix && !isHulu && this && this.nodeType === 1) {
+          if (mainWorldHideCC && isFandango && this && this.nodeType === 1) {
+            try {
+              const cls = (typeof this.className === 'string' ? this.className : '').toLowerCase();
+              const id = (typeof this.id === 'string' ? this.id : '').toLowerCase();
+              const isCaptionTarget =
+                cls.includes('shaka-text') || cls.includes('vudu-subtitle') || cls.includes('vudu-cue') ||
+                cls.includes('vudu-text') || cls.includes('vudu-caption') || cls.includes('playback__subtitles') ||
+                id.includes('shaka-text') ||
+                (this.getAttribute && (this.getAttribute('data-bootube-fandango-caption-root') === 'true' || this.getAttribute('data-bootube-hidden') === 'true')) ||
+                (this.closest && this.closest('[data-bootube-fandango-caption-root="true"], .shaka-text-container, [class*="shaka-text"], [class*="vudu-subtitle"], [class*="vudu-cue"]'));
+              if (isCaptionTarget && !(this.querySelector && this.querySelector('video, iframe, button, svg, input, [class*="control"], [class*="seek"]'))) {
+                hideFandangoCaptionElement(this);
+              }
+            } catch(e) {}
+          } else if (mainWorldHideCC && !isFandango && !isYouTube && !isNetflix && !isHulu && this && this.nodeType === 1) {
             try {
               const cls = (typeof this.className === 'string' ? this.className : '').toLowerCase();
               const id = (typeof this.id === 'string' ? this.id : '').toLowerCase();
@@ -430,21 +453,62 @@
     }
   } catch(e) {}
 
-  // Synchronous TextTrack.prototype.mode lock in MAIN WORLD
+  // Synchronous TextTrack.prototype.mode lock & VTTCue interception in MAIN WORLD
+  const realTextTrackModeDesc = (window.TextTrack && window.TextTrack.prototype) ? Object.getOwnPropertyDescriptor(TextTrack.prototype, 'mode') : null;
+  function syncFandangoTextTrackModes(shouldHide) {
+    if (!isFandango || !realTextTrackModeDesc || !realTextTrackModeDesc.set || !realTextTrackModeDesc.get) return;
+    try {
+      const tracksToCheck = new Set(trackedFandangoTracks);
+      document.querySelectorAll('video').forEach(v => {
+        if (v && v.textTracks) {
+          for (let i = 0; i < v.textTracks.length; i++) {
+            tracksToCheck.add(v.textTracks[i]);
+          }
+        }
+      });
+      tracksToCheck.forEach(track => {
+        try {
+          const curMode = realTextTrackModeDesc.get.call(track);
+          if (shouldHide) {
+            if (curMode === 'showing') {
+              track._btRequestedMode = 'showing';
+              realTextTrackModeDesc.set.call(track, 'hidden');
+            }
+          } else if (track._btRequestedMode === 'showing' && curMode === 'hidden') {
+            realTextTrackModeDesc.set.call(track, 'showing');
+          }
+        } catch(e) {}
+      });
+    } catch(e) {}
+  }
+
   try {
     if (window.TextTrack && window.TextTrack.prototype) {
-      const realModeDesc = Object.getOwnPropertyDescriptor(TextTrack.prototype, 'mode');
+      const realModeDesc = realTextTrackModeDesc;
       if (realModeDesc && realModeDesc.set && realModeDesc.get) {
         Object.defineProperty(TextTrack.prototype, 'mode', {
           get: function() {
             const actual = realModeDesc.get.call(this);
+            if (mainWorldHideCC && isFandango && this._btRequestedMode === 'showing' && actual === 'hidden') {
+              return 'showing';
+            }
             if (mainWorldHideCC && !isFandango && !isParamount && !isYouTube && !isNetflix && actual === 'hidden') {
               return 'showing';
             }
             return actual;
           },
           set: function(val) {
-            if (mainWorldHideCC && !isFandango && !isParamount && !isYouTube && !isNetflix) {
+            if (isFandango) {
+              trackedFandangoTracks.add(this);
+              if (val === 'showing' || val === 'hidden' || val === 'disabled') {
+                this._btRequestedMode = val;
+              }
+              if (mainWorldHideCC && val === 'showing') {
+                return realModeDesc.set.call(this, 'hidden');
+              }
+              return realModeDesc.set.call(this, val);
+            }
+            if (mainWorldHideCC && !isParamount && !isYouTube && !isNetflix) {
               if (val === 'showing' || val === 'hidden') {
                 this._btRequestedMode = val;
                 return realModeDesc.set.call(this, 'hidden');
@@ -460,7 +524,18 @@
       if (window.TextTrack.prototype.addCue) {
         const origAddCue = window.TextTrack.prototype.addCue;
         window.TextTrack.prototype.addCue = function(cue) {
-          if (mainWorldHideCC && !isFandango && !isParamount && !isYouTube && !isNetflix) {
+          if (isFandango) {
+            trackedFandangoTracks.add(this);
+            if (mainWorldHideCC && realModeDesc && realModeDesc.get && realModeDesc.set) {
+              try {
+                if (realModeDesc.get.call(this) === 'showing') {
+                  this._btRequestedMode = 'showing';
+                  realModeDesc.set.call(this, 'hidden');
+                }
+              } catch(e) {}
+            }
+            emitFandangoVttCue(cue);
+          } else if (mainWorldHideCC && !isParamount && !isYouTube && !isNetflix) {
             try {
               realModeDesc.set.call(this, 'hidden');
             } catch(e) {}
@@ -478,32 +553,7 @@
       const shadowRoot = origAttachShadow.call(this, init);
       if (shadowRoot && mainWorldHideCC && !isYouTube) {
         try {
-          const fandangoCss = isFandango ? `
-            /* Architect Solution: Auto-Hiding Overlay Mask Controller for Fandango */
-            body.bootube-fandango-idle [class*="shaka-controls-overlay"],
-            body.bootube-fandango-idle .shaka-controls-container,
-            body.bootube-fandango-idle .shaka-bottom-controls,
-            body.bootube-fandango-idle .shaka-play-button,
-            body.bootube-fandango-idle [class*="shaka-text"],
-            body.bootube-fandango-idle [class*="vudu-subtitle"],
-            body.bootube-fandango-idle [class*="playback__subtitles"] {
-              opacity: 0 !important;
-              pointer-events: none !important;
-              transition: opacity 0.4s ease-in-out !important;
-            }
-
-            body.bootube-fandango-active [class*="shaka-controls-overlay"],
-            body.bootube-fandango-active .shaka-controls-container,
-            body.bootube-fandango-active .shaka-bottom-controls,
-            body.bootube-fandango-active .shaka-play-button,
-            body.bootube-fandango-active .shaka-seek-bar-container,
-            body.bootube-fandango-active .shaka-volume-bar-container {
-              opacity: 1 !important;
-              visibility: visible !important;
-              pointer-events: auto !important;
-              transition: opacity 0.15s ease-out !important;
-            }
-          ` : '';
+          const fandangoCss = isFandango ? getFandangoHideCss() : '';
 
           const paramountCss = isParamount ? `
             /* Architect Solution: Auto-Hiding Overlay Mask Controller for Paramount+ */
@@ -565,26 +615,33 @@
     };
   } catch(e) {}
 
-  // Hook Shaka SimpleTextDisplayer & UiTextDisplayer prototype in MAIN WORLD
+  // Hook Shaka SimpleTextDisplayer, UITextDisplayer & UiTextDisplayer prototype in MAIN WORLD
   function hookShakaTextDisplayer() {
     try {
       if (window.shaka && window.shaka.text) {
-        ['SimpleTextDisplayer', 'UiTextDisplayer'].forEach(clsName => {
+        ['SimpleTextDisplayer', 'UITextDisplayer', 'UiTextDisplayer'].forEach(clsName => {
           if (window.shaka.text[clsName] && window.shaka.text[clsName].prototype) {
             const proto = window.shaka.text[clsName].prototype;
             if (!proto._bootubeHooked) {
               proto._bootubeHooked = true;
               const origAppend = proto.append;
               proto.append = function(cues) {
-                if (mainWorldHideCC && isFandango) {
-                  try {
-                    const cont = this.container_ || this.textContainer_ || this.videoContainer_;
-                    if (cont && cont.style) {
-                      cont.style.setProperty('display', 'none', 'important');
-                      cont.style.setProperty('opacity', '0', 'important');
-                      cont.style.setProperty('transform', 'translate(-9999px, -9999px)', 'important');
+                if (mainWorldHideCC && !isFandango) return;
+                if (isFandango) {
+                  if (Array.isArray(cues)) {
+                    for (let i = 0; i < cues.length; i++) {
+                      emitFandangoVttCue(cues[i]);
                     }
-                  } catch(e) {}
+                  }
+                  if (mainWorldHideCC) {
+                    try {
+                      const cont = this.container_ || this.textContainer_;
+                      if (cont && cont.style && !(cont.querySelector && cont.querySelector('video, iframe, button, svg, input, .shaka-play-button, .shaka-seek-bar, .shaka-bottom-controls'))) {
+                        cont.setAttribute('data-bootube-fandango-caption-root', 'true');
+                        hideFandangoCaptionElement(cont);
+                      }
+                    } catch(e) {}
+                  }
                 }
                 return origAppend.apply(this, arguments);
               };
@@ -594,6 +651,7 @@
       }
     } catch(e) {}
   }
+  hookShakaTextDisplayer();
   setInterval(hookShakaTextDisplayer, 500);
 
   // Synchronous Node.prototype.appendChild & insertBefore in MAIN WORLD
@@ -712,7 +770,9 @@
         applyMainWorldMute(e.data.isMuted);
       } else if (e.data.type === 'BOOTUBE_SETTINGS_UPDATED') {
         if (typeof e.data.hideCC !== 'undefined') {
-          applyMainWorldHideCCStyle(e.data.hideCC && e.data.extensionEnabled !== false);
+          const nextHide = e.data.hideCC && e.data.extensionEnabled !== false;
+          applyMainWorldHideCCStyle(nextHide);
+          syncFandangoTextTrackModes(nextHide);
         }
       }
     }
@@ -1338,7 +1398,7 @@
       } catch(e) {}
       if (url && (isDisney || isHulu || isPlex || isFandango || isNetflix || isTwitter || isFacebook || isMax || isParamount || isPeacock)) {
         const urlStr = url.toString().toLowerCase();
-        const isSubtitleUrl = urlStr.includes('.vtt') || urlStr.includes('vtt') || urlStr.includes('.srt') || urlStr.includes('.dfxp') || urlStr.includes('/subtitle') || urlStr.includes('caption') || urlStr.includes('closedcaption') || urlStr.includes('timedtext') || urlStr.includes('ttml') || urlStr.includes('wvtt') || urlStr.includes('nflx') || urlStr.includes('beam') || urlStr.includes('hbo') || urlStr.includes('max') || urlStr.includes('wbd') || urlStr.includes('peacock') || urlStr.includes('bamgrid') || urlStr.includes('netflix') || urlStr.includes('/library/streams/') || (isPlex && (urlStr.includes('stream') || urlStr.includes('sub')));
+        const isSubtitleUrl = urlStr.includes('.vtt') || urlStr.includes('vtt') || urlStr.includes('.srt') || urlStr.includes('.dfxp') || urlStr.includes('.xml') || urlStr.includes('/subtitle') || urlStr.includes('caption') || urlStr.includes('closedcaption') || urlStr.includes('/cc') || urlStr.includes('timedtext') || urlStr.includes('ttml') || urlStr.includes('wvtt') || urlStr.includes('nflx') || urlStr.includes('beam') || urlStr.includes('hbo') || urlStr.includes('max') || urlStr.includes('wbd') || urlStr.includes('peacock') || urlStr.includes('bamgrid') || urlStr.includes('netflix') || urlStr.includes('/library/streams/') || (isPlex && (urlStr.includes('stream') || urlStr.includes('sub')));
         
         const isApiExceptSubtitles = urlStr.includes('/api/') && !isSubtitleUrl && !isMax && !isPeacock && !isNetflix;
         const isThumbnailUrl = urlStr.includes('thumb') || urlStr.includes('storyboard') || urlStr.includes('sprite') || urlStr.includes('preview') || urlStr.includes('trickplay') || urlStr.includes('.jpg') || urlStr.includes('.png') || urlStr.includes('.webp') || urlStr.includes('thumbnails') || urlStr.includes('#xywh=');

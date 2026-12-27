@@ -246,6 +246,77 @@ function getPageCacheKey() {
 }
 
 let fandangoCueScanVersion = 0;
+let fandangoCapturedCues = [];
+const fandangoCapturedCueKeys = new Set();
+
+function getFandangoPadConfig() {
+  const padStart = muteAggressiveness === 3 ? 1.35 : (muteAggressiveness === 1 ? 0.75 : 1.00);
+  const padEnd = muteAggressiveness === 3 ? 1.25 : (muteAggressiveness === 1 ? 0.75 : 0.90);
+  const extraPad = muteAggressiveness === 3 ? 0.45 : (muteAggressiveness === 1 ? 0.25 : 0.35);
+  return { padStart, padEnd, extraPad };
+}
+
+function isFandangoBlasphemyWord(word) {
+  const wLower = (word || '').toLowerCase();
+  return wLower === 'jesus' || wLower === 'christ' || wLower === "christ's" || wLower === 'jesus christ' || wLower === 'god' || wLower === 'goddamn' || wLower === 'god damn' || wLower === 'god damn you' || wLower === 'my god' || wLower === 'oh my god';
+}
+
+function processFandangoCueIntoMuteZones(cue, wordsToCheck) {
+  if (!isFandango || !cue || !cue.text || !Array.isArray(wordsToCheck) || wordsToCheck.length === 0) return false;
+  const txt = cue.text;
+  if (!txt || txt.includes('#xywh=')) return false;
+
+  const s = Number(cue.startTime);
+  const e = Number(cue.endTime);
+  if (!isFinite(s) || !isFinite(e) || e <= s) return false;
+
+  // Guard against unadjusted 0.00s segment-relative placeholder cues late in playback
+  const vids = findVideos();
+  const activeV = getActiveVideoElement(vids);
+  const curTime = activeV ? activeV.currentTime : 0;
+  if (curTime > 20 && s < 10) return false;
+
+  try {
+    const canonical = getCanonicalText(txt);
+    if (canonical) interceptedSubtitleTexts.add(canonical);
+  } catch(err) {}
+
+  const cleanText = stripSoundDescriptors(txt.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim());
+  if (!cleanText || cleanText.length < 1) return false;
+
+  const cueDur = e - s;
+  const { padStart, padEnd, extraPad } = getFandangoPadConfig();
+  let addedAny = false;
+
+  for (let word of wordsToCheck) {
+    const regex = getWordRegex(word);
+    if (!regex) continue;
+    let m;
+    while ((m = regex.exec(cleanText)) !== null) {
+      let wordStart = s;
+      let wordEnd = e;
+      if (cueDur > 5.0) {
+        const pctStart = m.index / cleanText.length;
+        const pctEnd = (m.index + m[0].length) / cleanText.length;
+        wordStart = s + (pctStart * cueDur);
+        wordEnd = s + (pctEnd * cueDur);
+      }
+      const isBlasphemy = isFandangoBlasphemyWord(word);
+      const bPad = isBlasphemy ? extraPad : 0;
+      const paddedStart = Math.max(0, wordStart - padStart - bPad);
+      const paddedEnd = wordEnd + padEnd + bPad;
+
+      const alreadyCovered = muteZones.some(z => z.word === word && Math.abs(z.start - paddedStart) < 0.1 && Math.abs(z.end - paddedEnd) < 0.1);
+      if (!alreadyCovered) {
+        muteZones.push({ start: paddedStart, end: paddedEnd, word: word });
+        addedAny = true;
+        console.log(`🤬 [Censor/FandangoCue] Built MuteZone "${word}": [${paddedStart.toFixed(2)}s - ${paddedEnd.toFixed(2)}s] | Cue Text: "${txt.trim()}"`);
+      }
+      if (m.index === regex.lastIndex) regex.lastIndex++;
+    }
+  }
+  return addedAny;
+}
 
 function performGarbageCollection(reason = 'video_change') {
   console.log("🧹 [BooTube Trash Removal] Garbage Collection triggered (" + reason + ") — Wiping accumulated subtitle & mute caches.");
@@ -257,6 +328,12 @@ function performGarbageCollection(reason = 'video_change') {
   const isStreamingPlatform = isNetflix || isHulu || isDisneyPlus || isMax || isParamount || isPeacock || isPrimeVideo || isFandango || isPlex || isFacebook;
   const maxAgeMs = (isFandango && !isNavChange) ? 60000 : 6000;
   const recentPayloads = isStreamingPlatform ? (allCaptionPayloads || []).filter(p => p && p._timestamp && (now - p._timestamp) < maxAgeMs && (!isFandango || !p._pageKey || p._pageKey === currentPageKey)) : [];
+  if (!isFandango || isNavChange) {
+    fandangoCapturedCues = [];
+    fandangoCapturedCueKeys.clear();
+  } else {
+    fandangoCapturedCues = (fandangoCapturedCues || []).filter(c => c && c._pageKey === currentPageKey);
+  }
 
   muteZones = [];
   allCaptionPayloads = recentPayloads;
@@ -281,6 +358,11 @@ function performGarbageCollection(reason = 'video_change') {
 
   if (allCaptionPayloads.length > 0) {
     allCaptionPayloads.forEach(data => processCaptionData(data.payload, data.isTranslated));
+  }
+  if (isFandango && fandangoCapturedCues.length > 0 && Array.isArray(activeBlocklist) && activeBlocklist.length > 0) {
+    const words = getExpandedWords(activeBlocklist);
+    fandangoCapturedCues.forEach(c => processFandangoCueIntoMuteZones(c, words));
+    muteZones.sort((a, b) => a.start - b.start);
   }
   
   try {
@@ -909,14 +991,86 @@ function queryAllElementsIncludingShadow(selector, root = document) {
   return results;
 }
 
+const FANDANGO_UI_FORBIDDEN_SELECTOR = 'video, iframe, button, a, svg, input, select, img, h1, h2, h3, [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [class*="playback"]:not([class*="subtitle"]), [class*="control"]:not([class*="subtitle"]):not([class*="caption"]), [class*="seek"], [class*="scrubber"], [class*="thumbnail"]';
+
+function getSafeFandangoCaptionWrapper(el) {
+  if (!isFandango || !el || el === document.body || el === document.documentElement) return null;
+  try {
+    if (el.closest && el.closest('[role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"]')) return null;
+    const shakaOrVuduWrap = el.closest && el.closest('.shaka-text-container, .shaka-text-wrapper, .shaka-text-region, [class*="shaka-text"], [class*="vudu-subtitle"], [class*="vudu-cue"], [class*="vudu-text"], [class*="vudu-caption"], [class*="playback__subtitles"]');
+    if (shakaOrVuduWrap && shakaOrVuduWrap !== document.body && !(shakaOrVuduWrap.querySelector && shakaOrVuduWrap.querySelector(FANDANGO_UI_FORBIDDEN_SELECTOR))) {
+      return shakaOrVuduWrap;
+    }
+    let highestSafe = null;
+    let reachedBodyChild = false;
+    let curr = el;
+    for (let i = 0; i < 6 && curr && curr !== document.body && curr !== document.documentElement; i++) {
+      const len = (curr.textContent || '').trim().length;
+      if (len > 240 || (curr.querySelector && curr.querySelector(FANDANGO_UI_FORBIDDEN_SELECTOR))) {
+        break;
+      }
+      highestSafe = curr;
+      if (curr.parentElement === document.body) {
+        reachedBodyChild = true;
+        break;
+      }
+      curr = curr.parentElement;
+    }
+    if (reachedBodyChild || (highestSafe && highestSafe.parentElement && highestSafe.parentElement.querySelector && highestSafe.parentElement.querySelector('video, iframe'))) {
+      return highestSafe;
+    }
+  } catch(e) {}
+  return null;
+}
+
+function hideCaptionElementHard(el) {
+  if (!el || !el.style) return;
+  if (isFandango) {
+    const safeWrap = getSafeFandangoCaptionWrapper(el);
+    if (safeWrap) {
+      safeWrap.setAttribute('data-bootube-fandango-caption-root', 'true');
+    }
+  }
+  el.setAttribute('data-bootube-hidden', 'true');
+  el.style.setProperty('display', 'none', 'important');
+  el.style.setProperty('color', 'transparent', 'important');
+  el.style.setProperty('opacity', '0', 'important');
+  el.style.setProperty('font-size', '0px', 'important');
+  el.style.setProperty('visibility', 'hidden', 'important');
+  el.style.setProperty('background-color', 'transparent', 'important');
+  el.style.setProperty('text-shadow', 'none', 'important');
+  el.style.setProperty('pointer-events', 'none', 'important');
+  el.style.setProperty('clip-path', 'inset(100%)', 'important');
+  el.style.setProperty('height', '0px', 'important');
+  el.style.setProperty('width', '0px', 'important');
+  if (el.querySelectorAll) {
+    el.querySelectorAll('*').forEach(child => {
+      child.setAttribute('data-bootube-hidden', 'true');
+      child.style.setProperty('display', 'none', 'important');
+      child.style.setProperty('color', 'transparent', 'important');
+      child.style.setProperty('opacity', '0', 'important');
+      child.style.setProperty('font-size', '0px', 'important');
+      child.style.setProperty('visibility', 'hidden', 'important');
+      child.style.setProperty('background-color', 'transparent', 'important');
+      child.style.setProperty('text-shadow', 'none', 'important');
+      child.style.setProperty('pointer-events', 'none', 'important');
+    });
+  }
+  if (el.parentElement && el.parentElement !== document.body && !(isFandango && el.parentElement.querySelector && el.parentElement.querySelector(FANDANGO_UI_FORBIDDEN_SELECTOR))) {
+    el.parentElement.setAttribute('data-bootube-parent-hidden', 'true');
+    el.parentElement.style.setProperty('background-color', 'transparent', 'important');
+    el.parentElement.style.setProperty('text-shadow', 'none', 'important');
+  }
+}
+
 function hideExistingCaptionsOnPage() {
   if (!hideCC || isYouTube || isDisneyPlus || isNetflix || isHulu) return;
   try {
-    const targetSelector = '.shaka-text-container, .vudu-subtitle, [class*="shaka-text"], [class*="vudu-subtitle"], [class*="vudu-cue"], [class*="vudu-text"], [class*="vudu-caption"], [class*="vjs-text-track"], [class*="player-timedtext"], [class*="timedtext"], [class*="subtitle"], [class*="caption"], [class*="PlaybackSubtitles"], [data-uia*="timed-text"], div[class*="x32vodv"], div[style*="background-color: rgba(20, 22, 26"], div[style*="background-color:rgba(20,22,26"], div[class*="x18l40ae"][class*="x14ctfv"], .hive-subtitle-renderer-wrapper, .hive-subtitle-renderer-cue-window, .hive-subtitle-renderer-line, [class*="hive-subtitle"], [class*="cue-window"], [class*="cue-line"]';
+    const targetSelector = '[data-bootube-fandango-caption-root="true"], .shaka-text-container, .vudu-subtitle, [class*="shaka-text"], [class*="vudu-subtitle"], [class*="vudu-cue"], [class*="vudu-text"], [class*="vudu-caption"], [class*="playback__subtitles"], [class*="vjs-text-track"], [class*="player-timedtext"], [class*="timedtext"], [class*="subtitle"], [class*="caption"], [class*="PlaybackSubtitles"], [data-uia*="timed-text"], div[class*="x32vodv"], div[style*="background-color: rgba(20, 22, 26"], div[style*="background-color:rgba(20,22,26"], div[class*="x18l40ae"][class*="x14ctfv"], .hive-subtitle-renderer-wrapper, .hive-subtitle-renderer-cue-window, .hive-subtitle-renderer-line, [class*="hive-subtitle"], [class*="cue-window"], [class*="cue-line"]';
     const elements = queryAllElementsIncludingShadow(targetSelector);
     for (let el of elements) {
       // Guard: Skip interactive elements, tools, menus, or ad overlay wrappers
-      if (el.querySelector && el.querySelector('video, button, svg, input, a, [class*="control"]:not([class*="subtitle"]):not([class*="caption"]), [class*="button"]:not([class*="subtitle"]):not([class*="caption"]), [class*="ad"]')) {
+      if (el.querySelector && el.querySelector('video, iframe, button, svg, input, a, [class*="control"]:not([class*="subtitle"]):not([class*="caption"]), [class*="button"]:not([class*="subtitle"]):not([class*="caption"]), [class*="ad"], [class*="seek"], [class*="scrubber"], [class*="thumbnail"]')) {
         continue;
       }
       
@@ -926,8 +1080,8 @@ function hideExistingCaptionsOnPage() {
 
       const cls = (typeof el.className === 'string' ? el.className : '').toLowerCase();
       const id = (typeof el.id === 'string' ? el.id : '').toLowerCase();
-      const isTargetClass = (cls.includes('shaka-text') || cls.includes('vudu-subtitle') || cls.includes('vudu-cue') || cls.includes('vudu-text') || cls.includes('vudu-caption') || cls.includes('vjs-text-track') || cls.includes('player-timedtext') || cls.includes('timedtext') || cls.includes('subtitle') || cls.includes('caption') || cls.includes('cue') || cls.includes('hive-subtitle') || cls.includes('cue-window') || cls.includes('cue-line') || id.includes('shaka-text') || id.includes('vudu-subtitle') || id.includes('vudu-cue') || id.includes('hive-subtitle') || id.includes('cue')) && !isElementVideoPlayerUI(el);
-      const isShakaOrVuduDescendant = !!(el.closest && el.closest('.shaka-text-container, .shaka-text-wrapper, .shaka-text-region, [class*="shaka-text"], [class*="vudu-subtitle"], [class*="vudu-cue"], [class*="vudu-text"], .hive-subtitle-renderer-wrapper, [class*="hive-subtitle"]'));
+      const isTargetClass = (cls.includes('shaka-text') || cls.includes('vudu-subtitle') || cls.includes('vudu-cue') || cls.includes('vudu-text') || cls.includes('vudu-caption') || cls.includes('playback__subtitles') || cls.includes('vjs-text-track') || cls.includes('player-timedtext') || cls.includes('timedtext') || cls.includes('subtitle') || cls.includes('caption') || cls.includes('cue') || cls.includes('hive-subtitle') || cls.includes('cue-window') || cls.includes('cue-line') || id.includes('shaka-text') || id.includes('vudu-subtitle') || id.includes('vudu-cue') || id.includes('hive-subtitle') || id.includes('cue')) && !isElementVideoPlayerUI(el);
+      const isShakaOrVuduDescendant = !!(el.closest && el.closest('[data-bootube-fandango-caption-root="true"], .shaka-text-container, .shaka-text-wrapper, .shaka-text-region, [class*="shaka-text"], [class*="vudu-subtitle"], [class*="vudu-cue"], [class*="vudu-text"], [class*="playback__subtitles"], .hive-subtitle-renderer-wrapper, [class*="hive-subtitle"]'));
       const isFacebookSubEl = isFacebook && (cls.includes('x32vodv') || cls.includes('x18l40ae') || cls.includes('x14ctfv') || (el.style && el.style.backgroundColor && el.style.backgroundColor.includes('rgba(')));
       
       const textContentTrimmed = el.textContent ? el.textContent.trim() : '';
@@ -935,37 +1089,7 @@ function hideExistingCaptionsOnPage() {
       const isKnownSub = canonical ? isTextKnownSubtitle(canonical) : false;
       
       if (isTargetClass || isShakaOrVuduDescendant || isFacebookSubEl || (canonical && isInsideVideoPlayer(el) && isKnownSub)) {
-        el.setAttribute('data-bootube-hidden', 'true');
-        el.style.setProperty('display', 'none', 'important');
-        el.style.setProperty('color', 'transparent', 'important');
-        el.style.setProperty('opacity', '0', 'important');
-        el.style.setProperty('font-size', '0px', 'important');
-        el.style.setProperty('visibility', 'hidden', 'important');
-        el.style.setProperty('background-color', 'transparent', 'important');
-        el.style.setProperty('text-shadow', 'none', 'important');
-        el.style.setProperty('pointer-events', 'none', 'important');
-        el.style.setProperty('clip-path', 'inset(100%)', 'important');
-        el.style.setProperty('height', '0px', 'important');
-        el.style.setProperty('width', '0px', 'important');
-          
-        if (el.querySelectorAll) {
-          el.querySelectorAll('*').forEach(child => {
-            child.setAttribute('data-bootube-hidden', 'true');
-            child.style.setProperty('display', 'none', 'important');
-            child.style.setProperty('color', 'transparent', 'important');
-            child.style.setProperty('opacity', '0', 'important');
-            child.style.setProperty('font-size', '0px', 'important');
-            child.style.setProperty('visibility', 'hidden', 'important');
-            child.style.setProperty('background-color', 'transparent', 'important');
-            child.style.setProperty('text-shadow', 'none', 'important');
-            child.style.setProperty('pointer-events', 'none', 'important');
-          });
-        }
-        if (el.parentElement) {
-          el.parentElement.setAttribute('data-bootube-parent-hidden', 'true');
-          el.parentElement.style.setProperty('background-color', 'transparent', 'important');
-          el.parentElement.style.setProperty('text-shadow', 'none', 'important');
-        }
+        hideCaptionElementHard(el);
       }
     }
   } catch (e) {}
@@ -976,13 +1100,14 @@ function restoreAllHiddenCaptions() {
     const restoreInRoot = (root) => {
       if (!root) return;
       
-      const hidden = root.querySelectorAll('[data-bootube-hidden], [data-bootube-parent-hidden]');
+      const hidden = root.querySelectorAll('[data-bootube-hidden], [data-bootube-parent-hidden], [data-bootube-fandango-caption-root]');
       hidden.forEach(el => {
         const cls = (typeof el.className === 'string' ? el.className : '').toLowerCase();
         const id = (typeof el.id === 'string' ? el.id : '').toLowerCase();
         if (cls.includes('option') || cls.includes('menu') || cls.includes('setting') || cls.includes('button') || cls.includes('dialog') || cls.includes('modal') || id.includes('option') || id.includes('menu') || id.includes('setting')) {
           el.removeAttribute('data-bootube-hidden');
           el.removeAttribute('data-bootube-parent-hidden');
+          el.removeAttribute('data-bootube-fandango-caption-root');
           return;
         }
         if (el.style) {
@@ -1011,6 +1136,7 @@ function restoreAllHiddenCaptions() {
         }
         el.removeAttribute('data-bootube-hidden');
         el.removeAttribute('data-bootube-parent-hidden');
+        el.removeAttribute('data-bootube-fandango-caption-root');
       });
       
       // Check shadow roots for hidden elements (skip on YouTube for speed)
@@ -1439,6 +1565,15 @@ function handleSettingsLoaded(result) {
         processCaptionData(data.payload, data.isTranslated);
      }
   }
+  if (isFandango && fandangoCapturedCues.length > 0 && Array.isArray(activeBlocklist) && activeBlocklist.length > 0) {
+    const words = getExpandedWords(activeBlocklist);
+    const curPageKey = getPageCacheKey();
+    fandangoCapturedCues.forEach(c => {
+      if (c && (!c._pageKey || c._pageKey === curPageKey)) {
+        processFandangoCueIntoMuteZones(c, words);
+      }
+    });
+  }
   
   if (Array.isArray(muteZones)) {
     muteZones.sort((a, b) => a.start - b.start);
@@ -1676,14 +1811,21 @@ function applyHideCCStyle() {
     window.postMessage({ type: 'BOOTUBE_SETTINGS_UPDATED', hideCC: hideCC, extensionEnabled: extensionEnabled }, '*');
   } catch(e) {}
   try {
-    if (!isFandango && !isParamount && !isNetflix) {
+    if (!isParamount && !isNetflix) {
       const vids = findVideos();
       vids.forEach(v => {
         if (v && v.textTracks) {
           for (let i = 0; i < v.textTracks.length; i++) {
             const track = v.textTracks[i];
             if (isCurrentlyHiding) {
-              if (track.mode !== 'hidden') {
+              if (isFandango) {
+                if (track.mode === 'showing') {
+                  try {
+                    track._bootubeWasShowing = 'showing';
+                    track.mode = 'hidden';
+                  } catch(e) {}
+                }
+              } else if (track.mode !== 'hidden') {
                 try {
                   if (!track._bootubeWasShowing) {
                     track._bootubeWasShowing = track.mode;
@@ -1708,20 +1850,24 @@ function applyHideCCStyle() {
 
 
   const fandangoCss = (isCurrentlyHiding && isFandango) ? `
-    /* Architect Solution: Auto-Hiding Overlay Mask Controller for Fandango */
+    /* Architect Solution: Always Hide Fandango Captions & Native VTTCue Tracks (Zero Corner Pop-up / Zero Flash) */
+    .shaka-text-container, .shaka-text-container *, .shaka-text-wrapper, .shaka-text-wrapper *, .shaka-text-region, .shaka-text-region *, [class*="shaka-text"], [class*="shaka-text"] *, [class*="shaka-text"] span, [class*="shaka-text"] div, [class*="vudu-subtitle"], [class*="vudu-subtitle"] *, [class*="vudu-cue"], [class*="vudu-cue"] *, [class*="vudu-text"], [class*="vudu-text"] *, [class*="vudu-caption"], [class*="vudu-caption"] *, [class*="playback__subtitles"], [class*="playback__subtitles"] *, [data-bootube-hidden="true"], [data-bootube-hidden="true"] *, [data-bootube-fandango-caption-root="true"], [data-bootube-fandango-caption-root="true"] * { display: none !important; color: transparent !important; background: transparent !important; background-color: transparent !important; text-shadow: none !important; font-size: 0px !important; line-height: 0px !important; max-height: 0px !important; max-width: 0px !important; min-height: 0px !important; min-width: 0px !important; height: 0px !important; width: 0px !important; opacity: 0 !important; visibility: hidden !important; border: none !important; box-shadow: none !important; outline: none !important; padding: 0px !important; margin: 0px !important; clip-path: inset(100%) !important; overflow: hidden !important; pointer-events: none !important; }
+    video::-webkit-media-text-track-container { opacity: 0 !important; visibility: hidden !important; display: none !important; }
+    video::-webkit-media-text-track-display { opacity: 0 !important; visibility: hidden !important; display: none !important; }
+    video::-webkit-media-text-track-region { opacity: 0 !important; visibility: hidden !important; display: none !important; }
+    ::cue, video::cue { color: transparent !important; background-color: transparent !important; text-shadow: none !important; opacity: 0 !important; visibility: hidden !important; font-size: 0px !important; display: none !important; }
+
+    /* Architect Solution: Auto-Hiding Overlay Mask Controller for Fandango Controls */
     body.bootube-fandango-idle [class*="shaka-controls-overlay"],
     body.bootube-fandango-idle .shaka-controls-container,
     body.bootube-fandango-idle .shaka-bottom-controls,
-    body.bootube-fandango-idle .shaka-play-button,
-    body.bootube-fandango-idle [class*="shaka-text"],
-    body.bootube-fandango-idle [class*="vudu-subtitle"],
-    body.bootube-fandango-idle [class*="playback__subtitles"] {
+    body.bootube-fandango-idle .shaka-play-button {
       opacity: 0 !important;
       pointer-events: none !important;
       transition: opacity 0.4s ease-in-out !important;
     }
 
-    body.bootube-fandango-active [class*="shaka-controls-overlay"],
+    body.bootube-fandango-active [class*="shaka-controls-overlay"]:not(.shaka-text-container):not([class*="shaka-text"]),
     body.bootube-fandango-active .shaka-controls-container,
     body.bootube-fandango-active .shaka-bottom-controls,
     body.bootube-fandango-active .shaka-play-button,
@@ -2584,6 +2730,53 @@ window.addEventListener('message', (event) => {
       extractMetadata();
       startTrackingPlaytime();
       startFallbackObserver();
+    }
+    return;
+  }
+  if (event.data.type === 'BOOTUBE_VTTCUE_ADDED') {
+    if (!isFandango || !event.data.cue) return;
+    const rawCue = event.data.cue;
+    const pageKey = getPageCacheKey();
+    const s = Number(rawCue.startTime);
+    const e = Number(rawCue.endTime);
+    const txt = (typeof rawCue.text === 'string' ? rawCue.text : '').trim();
+    if (!txt || !isFinite(s) || !isFinite(e) || e <= s) return;
+
+    const dedupeKey = pageKey + '|' + s.toFixed(2) + '|' + e.toFixed(2) + '|' + txt;
+    if (!fandangoCapturedCueKeys.has(dedupeKey)) {
+      fandangoCapturedCueKeys.add(dedupeKey);
+      const cueObj = { startTime: s, endTime: e, text: txt, _pageKey: pageKey };
+      fandangoCapturedCues.push(cueObj);
+      if (isStorageLoaded && extensionEnabled && Array.isArray(activeBlocklist) && activeBlocklist.length > 0) {
+        const added = processFandangoCueIntoMuteZones(cueObj, getExpandedWords(activeBlocklist));
+        if (added) muteZones.sort((a, b) => a.start - b.start);
+      }
+    }
+    return;
+  }
+  if (event.data.type === 'BOOTUBE_DOM_MUTE_TRIGGER') {
+    if (!isFandango || !extensionEnabled) return;
+    const vids = findVideos();
+    const activeV = getActiveVideoElement(vids);
+    if (!activeV) return;
+    const curTime = activeV.currentTime;
+    const { padStart, padEnd, extraPad } = getFandangoPadConfig();
+    const bPad = event.data.isBlasphemy ? extraPad : 0;
+    const firstWord = (Array.isArray(event.data.badWords) && event.data.badWords[0]) ? event.data.badWords[0] : 'custom';
+    if (curTime > 0) {
+      const liveStart = Math.max(0, curTime - padStart - bPad);
+      const liveEnd = curTime + 2.5 + padEnd + bPad;
+      const exists = muteZones.some(z => Math.abs(z.start - liveStart) < 1.0 && z.word === firstWord);
+      if (!exists) {
+        muteZones.push({ start: liveStart, end: liveEnd, word: firstWord });
+        muteZones.sort((a, b) => a.start - b.start);
+        console.log(`🤬 [Censor/FandangoCrossFrame] Relayed DOM MuteZone "${firstWord}": [${liveStart.toFixed(2)}s - ${liveEnd.toFixed(2)}s] | Text: "${(event.data.text || '').trim()}"`);
+      }
+    }
+    lastBadWordTime = Date.now();
+    if (!fallbackIsMuting) {
+      fallbackIsMuting = true;
+      updatePlayerState();
     }
     return;
   }
@@ -4661,12 +4854,15 @@ const subtitleObserver = new MutationObserver((mutations) => {
             insideFacebookSubtitle = true;
         }
 
-        const isFandangoDomSubtitle = isFandango && hasVideo && step === 0 && (tag === 'div' || tag === 'span') &&
+        const isFandangoTopFrame = isFandango && document.querySelector('iframe') !== null;
+        const fandangoSafeBodyRoot = isFandango && getSafeFandangoCaptionWrapper(checkT);
+        const isFandangoDomSubtitle = isFandango && (hasVideo || isFandangoTopFrame) && step === 0 && (tag === 'div' || tag === 'span') &&
             !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(rawText) && rawText.length <= 200 &&
-            !(checkT.querySelector && checkT.querySelector('button, a, svg, input, img, video, select, h1, h2, h3')) &&
-            (isInsideVideoPlayer(checkT) || (checkT.closest && checkT.closest('body > div') !== null));
+            !(checkT.querySelector && checkT.querySelector(FANDANGO_UI_FORBIDDEN_SELECTOR)) &&
+            !(checkT.closest && checkT.closest('[class*="playback__"]:not([class*="subtitle"]), [class*="seek"], [class*="scrubber"], [class*="thumbnail"], [class*="control"]:not([class*="subtitle"]):not([class*="caption"]), [role="dialog"], [role="menu"], [role="tooltip"]')) &&
+            (isInsideVideoPlayer(checkT) || Boolean(fandangoSafeBodyRoot));
 
-        if ((hasVideo || isFacebook) && (
+        if ((hasVideo || isFandangoTopFrame || isFacebook) && (
             (insidePlayer && hasSubtitleToken) || 
             isSpecificSubtitleClass || 
             isPlayerSubtitle ||
@@ -4823,9 +5019,38 @@ const subtitleObserver = new MutationObserver((mutations) => {
                 }
               }
             });
-          } else if (!muteZones || muteZones.length === 0) {
-            fallbackIsMuting = true;
-            updatePlayerState();
+          } else {
+            if (isFandango) {
+              const matchedWords = [];
+              let hasBlasphemy = false;
+              wordsToCheck.forEach(word => {
+                if (!word || typeof word !== 'string') return;
+                if (getWordRegex(word).test(cleanText)) {
+                  matchedWords.push(word);
+                  if (isFandangoBlasphemyWord(word)) hasBlasphemy = true;
+                }
+              });
+              if (matchedWords.length > 0) {
+                const relayMsg = {
+                  type: 'BOOTUBE_DOM_MUTE_TRIGGER',
+                  text: rawText,
+                  badWords: matchedWords,
+                  isBlasphemy: hasBlasphemy
+                };
+                try {
+                  document.querySelectorAll('iframe').forEach(fr => {
+                    try { if (fr.contentWindow) fr.contentWindow.postMessage(relayMsg, '*'); } catch(e) {}
+                  });
+                } catch(e) {}
+                try {
+                  if (window.parent && window.parent !== window) window.parent.postMessage(relayMsg, '*');
+                } catch(e) {}
+              }
+            }
+            if (!muteZones || muteZones.length === 0) {
+              fallbackIsMuting = true;
+              updatePlayerState();
+            }
           }
         }
         
@@ -4891,18 +5116,30 @@ const subtitleObserver = new MutationObserver((mutations) => {
         if (isDisneyPlus) {
            continue;
         }
-        if (isElementVideoPlayerUI(targetNode) || isElementVideoPlayerUI(targetNode.parentElement)) {
+        const isUnsafeUI = isFandango
+          ? (isElementVideoPlayerUI(targetNode) || (targetNode.querySelector && targetNode.querySelector(FANDANGO_UI_FORBIDDEN_SELECTOR)) || (targetNode.closest && targetNode.closest('[class*="playback__"]:not([class*="subtitle"]), [class*="seek"], [class*="scrubber"], [class*="thumbnail"], [class*="controls"], [role="dialog"], [role="menu"], [role="tooltip"]')))
+          : (isElementVideoPlayerUI(targetNode) || isElementVideoPlayerUI(targetNode.parentElement));
+        if (isUnsafeUI) {
            continue;
         }
-        // On Fandango, only auto-hide unflagged clean DOM nodes when they are known subtitles or styled like overlay captions
-        if (isFandango && !containsBadWord && !(canonical && isTextKnownSubtitle(canonical))) {
-           let isStyledCaption = false;
-           try {
-              const cs = window.getComputedStyle(targetNode);
-              const pcs = targetNode.parentElement ? window.getComputedStyle(targetNode.parentElement) : null;
-              isStyledCaption = cs.pointerEvents === 'none' || cs.textAlign === 'center' || (pcs && pcs.pointerEvents === 'none');
-           } catch(e) {}
-           if (!isStyledCaption) continue;
+        // On Fandango, hide caption containers cleanly (including left corner) and stamp caption root so subsequent cues don't flash
+        if (isFandango) {
+           const safeFandangoRoot = getSafeFandangoCaptionWrapper(targetNode);
+           if (!containsBadWord && !(canonical && isTextKnownSubtitle(canonical)) && !safeFandangoRoot) {
+              let isStyledCaption = false;
+              try {
+                 const cs = window.getComputedStyle(targetNode);
+                 const pcs = targetNode.parentElement ? window.getComputedStyle(targetNode.parentElement) : null;
+                 isStyledCaption = cs.pointerEvents === 'none' || cs.textAlign === 'center' || cs.position === 'absolute' || cs.position === 'fixed' || (pcs && (pcs.pointerEvents === 'none' || pcs.position === 'absolute' || pcs.position === 'fixed'));
+              } catch(e) {}
+              if (!isStyledCaption) continue;
+           }
+           hideCaptionElementHard(targetNode);
+           if (safeFandangoRoot) {
+              safeFandangoRoot.setAttribute('data-bootube-fandango-caption-root', 'true');
+           }
+           hasProcessedMutations = true;
+           continue;
         }
         targetNode.setAttribute('data-bootube-hidden', 'true');
         targetNode.style.setProperty('color', 'transparent', 'important');
