@@ -245,8 +245,11 @@ function getPageCacheKey() {
   }
 }
 
+let fandangoCueScanVersion = 0;
+
 function performGarbageCollection(reason = 'video_change') {
   console.log("🧹 [BooTube Trash Removal] Garbage Collection triggered (" + reason + ") — Wiping accumulated subtitle & mute caches.");
+  fandangoCueScanVersion++;
   const now = Date.now();
   const currentPageKey = getPageCacheKey();
   const isNavChange = typeof reason === 'string' && (reason.startsWith('Page Navigated:') || reason.startsWith('YouTube '));
@@ -1412,6 +1415,7 @@ function handleSettingsLoaded(result) {
   applyHideCCStyle();
   
   muteZones = [];
+  fandangoCueScanVersion++;
   fallbackIsMuting = false;
   networkIsMuting = false;
   restoreAllTextTrackCues();
@@ -1857,8 +1861,12 @@ if (isFandango || isParamount) {
         mutations.forEach(m => {
           m.addedNodes.forEach(node => {
             if (node.nodeType === Node.ELEMENT_NODE) {
+              const tName = node.tagName ? node.tagName.toUpperCase() : '';
+              if (tName === 'SCRIPT' || tName === 'STYLE' || tName === 'TITLE' || tName === 'LINK' || tName === 'META' || tName === 'NOSCRIPT' || tName === 'SVG' || tName === 'BUTTON') return;
+              const clsName = typeof node.className === 'string' ? node.className.toLowerCase() : '';
+              if (clsName.includes('playback__') || clsName.includes('footer')) return;
               const txt = node.textContent ? node.textContent.trim() : '';
-              if (txt.length > 2 && txt.length < 200 && !node.querySelector('button, svg, video, script, style')) {
+              if (txt.length > 2 && txt.length < 200 && !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(txt) && !node.querySelector('button, svg, video, script, style')) {
                 let pPath = [];
                 let cur = node;
                 for (let i = 0; i < 4; i++) {
@@ -2787,16 +2795,21 @@ function findProfanityZones(subtitles) {
           paddedStart = Math.max(startSec, startSec + offset - padStart);
           paddedEnd = Math.min(startSec + 15, startSec + evDurationSec + offset + padEnd);
         } else if (isFandango) {
-          // Fandango at Home: Zero-offset alignment with balanced pre-mute & hold buffer
+          // Fandango at Home: Zero-offset whole-cue pre-mute & extended release (prevents late start on "God Jesus")
           const offset = 0.00;
-          let padStart = 0.70;
-          let padEnd = 0.85;
+          let padStart = 1.00;
+          let padEnd = 0.90;
           if (muteAggressiveness === 1) {
-            padStart = 0.50;
-            padEnd = 0.65;
+            padStart = 0.75;
+            padEnd = 0.75;
           } else if (muteAggressiveness === 3) {
-            padStart = 1.00;
+            padStart = 1.35;
             padEnd = 1.25;
+          }
+          if (word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord' || word === 'oh my god' || word === 'my god' || word === "christ's" || word === 'god damn you') {
+            const extraPad = (muteAggressiveness === 3) ? 0.45 : (muteAggressiveness === 1 ? 0.25 : 0.35);
+            padStart += extraPad;
+            padEnd += extraPad;
           }
           paddedStart = Math.max(0, startSec + offset - padStart);
           paddedEnd = Math.min(startSec + 15, startSec + evDurationSec + offset + padEnd);
@@ -3056,23 +3069,34 @@ function processCaptionData(data, isTranslated) {
                   paddedStart = Math.max(0, wordStartSec - padStart);
                   paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
                 } else if (isFandango) {
-                  // Fandango at Home (Vudu): Balanced pre-mute & hold buffer so early-displaying
-                  // WebVTT cues never unmute before spoken profanity/blasphemy finishes.
+                  // Fandango at Home (Vudu): Anchor standard cues (<= 5.0s) to full cue window so words
+                  // late/mid-cue (e.g. "God Jesus") still pre-mute before cueStart and never unmute early.
                   const offset = 0.00;
-                  wordStartSec += offset;
-                  if (evDurationSec > 0 && evDurationSec <= 4.0) {
-                    wordEndSec = Math.max(wordEndSec + offset, Math.min(startSec + 4.0, startSec + evDurationSec));
-                  } else {
-                    wordEndSec += offset;
-                  }
-                  padStart = 0.70;
-                  padEnd = 0.85;
-                  if (muteAggressiveness === 1) {
-                    padStart = 0.50;
-                    padEnd = 0.65;
-                  } else if (muteAggressiveness === 3) {
+                  const isShortPhrase = evDurationSec > 0 && evDurationSec <= 5.0;
+                  if (isShortPhrase) {
+                    wordStartSec = startSec + offset;
+                    wordEndSec = startSec + evDurationSec + offset;
                     padStart = 1.00;
-                    padEnd = 1.25;
+                    padEnd = 0.90;
+                    if (muteAggressiveness === 1) {
+                      padStart = 0.75;
+                      padEnd = 0.75;
+                    } else if (muteAggressiveness === 3) {
+                      padStart = 1.35;
+                      padEnd = 1.25;
+                    }
+                  } else {
+                    wordStartSec += offset;
+                    wordEndSec += offset;
+                    padStart = 1.15;
+                    padEnd = 0.90;
+                    if (muteAggressiveness === 1) {
+                      padStart = 0.85;
+                      padEnd = 0.75;
+                    } else if (muteAggressiveness === 3) {
+                      padStart = 1.50;
+                      padEnd = 1.25;
+                    }
                   }
                   paddedStart = Math.max(0, wordStartSec - padStart);
                   paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
@@ -3166,7 +3190,7 @@ function processCaptionData(data, isTranslated) {
                 
                 const isBlasphemyPadWord = word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord' || (isFandango && (word === 'oh my god' || word === 'my god' || word === "christ's" || word === 'god damn you'));
                 if (isBlasphemyPadWord) {
-                    const fandangoExtra = (muteAggressiveness === 3) ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                    const fandangoExtra = (muteAggressiveness === 3) ? 0.45 : (muteAggressiveness === 1 ? 0.25 : 0.35);
                     const extraPad = isFandango ? fandangoExtra : isPeacock ? 0.45 : (isDisneyPlus || isHulu || isPlex || isNetflix || isPrimeVideo || isTwitter || isMax || isParamount || isFacebook) ? 0.15 : 0.3;
                     paddedStart = Math.max(0, paddedStart - extraPad);
                     paddedEnd = paddedEnd + extraPad;
@@ -3818,20 +3842,31 @@ const track = v.textTracks[i];
                             paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
                           } else if (isFandango) {
                             const offset = 0.00;
-                            wordStartSec += offset;
-                            if (evDurationSec > 0 && evDurationSec <= 4.0) {
-                              wordEndSec = Math.max(wordEndSec + offset, Math.min(startSec + 4.0, startSec + evDurationSec));
-                            } else {
-                              wordEndSec += offset;
-                            }
-                            padStart = 0.70;
-                            padEnd = 0.85;
-                            if (muteAggressiveness === 1) {
-                              padStart = 0.50;
-                              padEnd = 0.65;
-                            } else if (muteAggressiveness === 3) {
+                            const isShortPhrase = evDurationSec > 0 && evDurationSec <= 5.0;
+                            if (isShortPhrase) {
+                              wordStartSec = startSec + offset;
+                              wordEndSec = startSec + evDurationSec + offset;
                               padStart = 1.00;
-                              padEnd = 1.25;
+                              padEnd = 0.90;
+                              if (muteAggressiveness === 1) {
+                                padStart = 0.75;
+                                padEnd = 0.75;
+                              } else if (muteAggressiveness === 3) {
+                                padStart = 1.35;
+                                padEnd = 1.25;
+                              }
+                            } else {
+                              wordStartSec += offset;
+                              wordEndSec += offset;
+                              padStart = 1.15;
+                              padEnd = 0.90;
+                              if (muteAggressiveness === 1) {
+                                padStart = 0.85;
+                                padEnd = 0.75;
+                              } else if (muteAggressiveness === 3) {
+                                padStart = 1.50;
+                                padEnd = 1.25;
+                              }
                             }
                             paddedStart = Math.max(0, wordStartSec - padStart);
                             paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
@@ -3919,7 +3954,7 @@ const track = v.textTracks[i];
                         
                         const isBlasphemyCueWord = word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord' || (isFandango && (word === 'oh my god' || word === 'my god' || word === "christ's" || word === 'god damn you'));
                         if (isBlasphemyCueWord) {
-                            const fandangoExtra = (muteAggressiveness === 3) ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                            const fandangoExtra = (muteAggressiveness === 3) ? 0.45 : (muteAggressiveness === 1 ? 0.25 : 0.35);
                             const extraPad = isFandango ? fandangoExtra : isPeacock ? 0.45 : (isDisneyPlus || isHulu || isPlex || isPrimeVideo || isTwitter || isMax || isFacebook) ? 0.05 : 0.3;
                             paddedStart = Math.max(0, paddedStart - extraPad);
                             paddedEnd = paddedEnd + extraPad;
@@ -4221,7 +4256,7 @@ const track = v.textTracks[i];
           }
         }
          
-        if (!shouldMute) {
+        if (!shouldMute || isFandango) {
           const activeVid = getActiveVideoElement(vids);
           if (activeVid && activeVid.textTracks) {
             for (let t = 0; t < activeVid.textTracks.length; t++) {
@@ -4236,11 +4271,13 @@ const track = v.textTracks[i];
               if (cuesToScan && cuesToScan.length > 0) {
                 for (let j = 0; j < cuesToScan.length; j++) {
                   const cue = cuesToScan[j];
+                  if (isFandango && cue._bootubeScanVer === fandangoCueScanVersion) continue;
                   if (!cue._bootubeOriginalText) {
                     cue._bootubeOriginalText = cue.text || '';
                   }
                   const txt = cue._bootubeOriginalText;
                   if (!txt) continue;
+                  if (isFandango) cue._bootubeScanVer = fandangoCueScanVersion;
                   
                   const canonical = getCanonicalText(txt);
                   if (canonical) {
@@ -4264,27 +4301,26 @@ const track = v.textTracks[i];
                         if (!regex.global) break;
                       }
                     });
-                    if (fandangoMatches.length > 0) {
+                    if (fandangoMatches.length > 0 && Number.isFinite(cue.startTime)) {
                       const textLen = cleanTxt.length || 1;
-                      const duration = cue.endTime - cue.startTime;
+                      const rawDur = (Number.isFinite(cue.endTime) && cue.endTime > cue.startTime) ? (cue.endTime - cue.startTime) : 3.0;
+                      const duration = Math.min(rawDur, 15);
+                      const isShortPhrase = duration > 0 && duration <= 5.0;
                       let zoneAdded = false;
-                      const extraPadVal = (muteAggressiveness === 3) ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                      const extraPadVal = (muteAggressiveness === 3) ? 0.45 : (muteAggressiveness === 1 ? 0.25 : 0.35);
                       for (let k = 0; k < fandangoMatches.length; k++) {
                         const fm = fandangoMatches[k];
                         const pctStart = fm.matchIdx / textLen;
                         const pctEnd = (fm.matchIdx + fm.word.length) / textLen;
-                        let wordStart = cue.startTime + pctStart * duration;
-                        let wordEnd = cue.startTime + pctEnd * duration;
-                        if (duration > 0 && duration <= 4.0) {
-                          wordEnd = Math.max(wordEnd, Math.min(cue.startTime + 4.0, cue.endTime));
-                        }
-                        let padStart = 0.70;
-                        let padEnd = 0.85;
+                        let wordStart = isShortPhrase ? cue.startTime : (cue.startTime + pctStart * duration);
+                        let wordEnd = isShortPhrase ? (cue.startTime + duration) : (cue.startTime + pctEnd * duration);
+                        let padStart = isShortPhrase ? 1.00 : 1.15;
+                        let padEnd = 0.90;
                         if (muteAggressiveness === 1) {
-                          padStart = 0.50;
-                          padEnd = 0.65;
+                          padStart = isShortPhrase ? 0.75 : 0.85;
+                          padEnd = 0.75;
                         } else if (muteAggressiveness === 3) {
-                          padStart = 1.00;
+                          padStart = isShortPhrase ? 1.35 : 1.50;
                           padEnd = 1.25;
                         }
                         if (fm.word === 'jesus' || fm.word === 'jesus christ' || fm.word === 'god' || fm.word === 'goddamn' || fm.word === 'god damn' || fm.word === 'christ' || fm.word === 'lord' || fm.word === 'oh my god' || fm.word === 'my god' || fm.word === "christ's" || fm.word === 'god damn you') {
@@ -4307,7 +4343,6 @@ const track = v.textTracks[i];
                       if (zoneAdded && muteZones.length > 1) {
                         muteZones.sort((a, b) => a.start - b.start);
                       }
-                      if (shouldMute) break;
                     }
                     continue;
                   }
@@ -4756,13 +4791,13 @@ const subtitleObserver = new MutationObserver((mutations) => {
                 const pctStart = matchIdx / textLen;
                 const pctEnd = (matchIdx + word.length) / textLen;
                 
-                const wordStart = curTime + pctStart * estDuration;
-                const wordEnd = curTime + pctEnd * estDuration;
+                const wordStart = isFandango ? curTime : (curTime + pctStart * estDuration);
+                const wordEnd = isFandango ? (curTime + estDuration) : (curTime + pctEnd * estDuration);
                 
-                let padStart = isFandango ? (muteAggressiveness === 3 ? 1.00 : (muteAggressiveness === 1 ? 0.50 : 0.70)) : 0.40;
-                let padEnd = isFandango ? (muteAggressiveness === 3 ? 1.60 : (muteAggressiveness === 1 ? 0.90 : 1.25)) : (isMax ? 0.85 : 0.65);
+                let padStart = isFandango ? (muteAggressiveness === 3 ? 1.35 : (muteAggressiveness === 1 ? 0.75 : 1.00)) : 0.40;
+                let padEnd = isFandango ? (muteAggressiveness === 3 ? 1.70 : (muteAggressiveness === 1 ? 1.00 : 1.25)) : (isMax ? 0.85 : 0.65);
                 if (isFandango && (word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord' || word === 'oh my god' || word === 'my god' || word === "christ's" || word === 'god damn you')) {
-                  const extra = muteAggressiveness === 3 ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                  const extra = muteAggressiveness === 3 ? 0.45 : (muteAggressiveness === 1 ? 0.25 : 0.35);
                   padStart += extra;
                   padEnd += extra;
                 }
