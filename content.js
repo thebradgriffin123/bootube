@@ -237,12 +237,23 @@ let lastYouTubeVideoId = '';
 var metaInterval = null;
 let lastPageHref = typeof window !== 'undefined' ? window.location.href : '';
 
+function getPageCacheKey() {
+  try {
+    return window.top.location.pathname + window.top.location.search;
+  } catch (e) {
+    return document.referrer || (window.location.pathname + window.location.search);
+  }
+}
+
 function performGarbageCollection(reason = 'video_change') {
   console.log("🧹 [BooTube Trash Removal] Garbage Collection triggered (" + reason + ") — Wiping accumulated subtitle & mute caches.");
   const now = Date.now();
-  // Protect fresh payloads received in the last 6 seconds for streaming platforms (Netflix, etc.) so SPA transitions don't lose subtitles
+  const currentPageKey = getPageCacheKey();
+  const isNavChange = typeof reason === 'string' && (reason.startsWith('Page Navigated:') || reason.startsWith('YouTube '));
+  // Protect fresh payloads received recently for streaming platforms (Netflix, etc.) so SPA/player transitions don't lose subtitles
   const isStreamingPlatform = isNetflix || isHulu || isDisneyPlus || isMax || isParamount || isPeacock || isPrimeVideo || isFandango || isPlex || isFacebook;
-  const recentPayloads = isStreamingPlatform ? (allCaptionPayloads || []).filter(p => p && p._timestamp && (now - p._timestamp) < 6000) : [];
+  const maxAgeMs = (isFandango && !isNavChange) ? 60000 : 6000;
+  const recentPayloads = isStreamingPlatform ? (allCaptionPayloads || []).filter(p => p && p._timestamp && (now - p._timestamp) < maxAgeMs && (!isFandango || !p._pageKey || p._pageKey === currentPageKey)) : [];
 
   muteZones = [];
   allCaptionPayloads = recentPayloads;
@@ -1059,6 +1070,11 @@ function getMuteCooldown() {
     if (muteAggressiveness === 1) cooldown = 1600;
     else if (muteAggressiveness === 3) cooldown = 3000;
   }
+  if (typeof isFandango !== 'undefined' && isFandango) {
+    cooldown = 2200;
+    if (muteAggressiveness === 1) cooldown = 1600;
+    else if (muteAggressiveness === 3) cooldown = 3000;
+  }
   if (typeof isNetflix !== 'undefined' && isNetflix) {
     cooldown = 500;
     if (muteAggressiveness === 1) cooldown = 350;
@@ -1412,8 +1428,10 @@ function handleSettingsLoaded(result) {
      allCaptionPayloads.forEach(data => processCaptionData(data.payload, data.isTranslated));
   } else if (!isYouTube && result.lastFetchedCaptions && result.lastFetchedCaptions.payload) {
      const data = result.lastFetchedCaptions;
-     if (Date.now() - data.timestamp < 3600000) { // 1 hour fresh
-        allCaptionPayloads = [{ payload: data.payload, isTranslated: data.isTranslated, _timestamp: data.timestamp }];
+     const curPageKey = getPageCacheKey();
+     const isSameMovie = isFandango ? (Boolean(data.pageKey) && data.pageKey === curPageKey) : (!data.pageKey || data.pageKey === curPageKey);
+     if (isSameMovie && Date.now() - data.timestamp < 3600000) { // 1 hour fresh
+        allCaptionPayloads = [{ payload: data.payload, isTranslated: data.isTranslated, _timestamp: data.timestamp, _pageKey: data.pageKey || curPageKey }];
         processCaptionData(data.payload, data.isTranslated);
      }
   }
@@ -1559,7 +1577,11 @@ if (isContextValid()) {
       }
       if (!isPrimeVideo && !isMax && changes.lastFetchedCaptions && changes.lastFetchedCaptions.newValue) {
         const data = changes.lastFetchedCaptions.newValue;
-        processCaptionData(data.payload, data.isTranslated);
+        const curPageKey = getPageCacheKey();
+        const isSameMovie = isFandango ? (Boolean(data.pageKey) && data.pageKey === curPageKey) : (!data.pageKey || data.pageKey === curPageKey);
+        if (isSameMovie) {
+          processCaptionData(data.payload, data.isTranslated);
+        }
       }
     }
   });
@@ -1929,9 +1951,12 @@ function extractMetadata() {
                       currentChannelName = metaName.getAttribute('content').trim();
                   } else {
                       const selectors = [
-                          '.slim-owner-channel-name', '.ytm-slim-owner-renderer', 'a[href^="/@"]', 
-                          '.ytd-channel-name', '.ytm-channel-name', 'ytm-channel-name',
-                          'c3-material-button.ytm-channel-button', '.yt-core-attributed-string'
+                          'ytd-watch-flexy ytd-video-owner-renderer ytd-channel-name a',
+                          '#owner ytd-channel-name a',
+                          '#upload-info #channel-name a',
+                          '.slim-owner-channel-name', '.ytm-slim-owner-renderer',
+                          '.ytm-channel-name', 'ytm-channel-name',
+                          'c3-material-button.ytm-channel-button'
                       ];
                       for (let sel of selectors) {
                           anyChannelText = document.querySelector(sel);
@@ -1967,19 +1992,36 @@ function extractMetadata() {
                   }
               }
 
-              const RELIGIOUS_KEYWORDS_REGEX = /\b(?:religion|religions|religious|christian|christians|christianity|church|churches|sermon|sermons|gospel|gospels|lds|mormon|mormons|worship|worshipping|worshiper|worshipers|worshipper|worshippers|worships|ministry|ministries|pastor|pastors|priest|priests|bishop|bishops|bible|biblical|scripture|scriptures|god|jesus|christ|lord|savior|messiah|jehovah|yahweh|faith|prayer|prayers|pray|praying|devotional|devotionals|catholic|catholicism|orthodox|baptist|methodist|lutheran|presbyterian|evangelical|preach|preaches|preaching|doctrine|doctrines|covenant|covenants|apostle|apostles|disciple|disciples|testimony|testimonies|sacred|heavenly|blessing|blessings)\b/i;
+              // Strong religious/devotional terms for video title & channel name
+              // (Excludes casual standalone exclamations like "god" or "lord" that cause false positives in vlogs/gaming/movies)
+              const TITLE_CHANNEL_RELIGIOUS_REGEX = /\b(?:religion|religions|religious|christian|christians|christianity|church|churches|sermon|sermons|gospel|gospels|lds|latter[- ]day|mormon|mormons|worship|worshipping|worshiper|worshipers|worshipper|worshippers|ministry|ministries|pastor|pastors|priest|priests|bishop|bishops|bible|biblical|scripture|scriptures|jesus christ|savior|saviour|messiah|jehovah|yahweh|devotional|devotionals|catholic|catholicism|orthodox|baptist|methodist|lutheran|presbyterian|evangelical|preach|preaches|preaching|doctrine|doctrines|covenant|covenants|apostle|apostles|disciple|disciples|testimony|testimonies|general conference|sunday school|come follow me|book of mormon|new testament|old testament|heavenly father)\b/i;
+
+              // Strict sermon/scripture terms for caption scanning (NEVER includes standalone "jesus", "god", "christ", "lord"
+              // so swearing "Jesus!" or "Oh my God!" in a normal video never falsely triggers Respectful Mode!)
+              const CAPTION_SERMON_REGEX = /\b(?:sermon|sermons|gospel|bible|biblical|scripture|scriptures|pastor|congregation|church|heavenly father|jesus christ|savior|saviour|messiah|jehovah|yahweh|apostle|apostles|disciple|disciples|covenant|covenants|doctrine|doctrines|testimony|worship|devotional|hallelujah|in the name of jesus|book of mormon|new testament|old testament)\b/gi;
                 
                let foundNewReligious = false;
+               let religiousMatchReason = '';
                if (!isSpotify) {
-                  let sampleCaptionText = '';
-                  if (allCaptionPayloads && allCaptionPayloads.length > 0) {
+                  const titleChannelLower = `${rawTitle} ${currentChannelName}`.toLowerCase();
+                  const titleMatch = titleChannelLower.match(TITLE_CHANNEL_RELIGIOUS_REGEX);
+                  if (titleMatch) {
+                     foundNewReligious = true;
+                     religiousMatchReason = `title/channel:"${titleMatch[0]}"`;
+                  } else if (allCaptionPayloads && allCaptionPayloads.length > 0) {
                      try {
                         const evs = allCaptionPayloads[0]?.payload?.events || [];
-                        sampleCaptionText = evs.slice(0, 30).map(e => (e.segs || []).map(s => s.utf8 || '').join('')).join(' ').toLowerCase();
+                        const sampleCaptionText = evs.slice(0, 30).map(e => (e.segs || []).map(s => s.utf8 || '').join('')).join(' ').toLowerCase();
+                        const capMatches = sampleCaptionText.match(CAPTION_SERMON_REGEX);
+                        if (capMatches) {
+                           const uniqueCapMatches = Array.from(new Set(capMatches.map(m => m.toLowerCase())));
+                           if (uniqueCapMatches.length >= 2) {
+                              foundNewReligious = true;
+                              religiousMatchReason = `captions:[${uniqueCapMatches.slice(0, 3).join(',')}]`;
+                           }
+                        }
                      } catch(e) {}
                   }
-                  const combinedTextLower = `${rawTitle} ${currentChannelName} ${sampleCaptionText}`.toLowerCase();
-                  foundNewReligious = RELIGIOUS_KEYWORDS_REGEX.test(combinedTextLower);
                }
               
               let isWhitelisted = (typeof isChannelWhitelisted === 'function') ? isChannelWhitelisted(currentChannelName) : whitelistedChannels.includes(currentChannelName);
@@ -1990,7 +2032,7 @@ function extractMetadata() {
               if (contextChanged || hasUnnecessaryMutes) {
                   isReligiousContext = foundNewReligious;
                   wasChannelWhitelisted = isWhitelisted;
-                  console.log(`🤬 [Censor] Context updated: isReligiousContext=${isReligiousContext}, isWhitelisted=${isWhitelisted}, channel="${currentChannelName}". Re-processing captions.`);
+                  console.log(`🤬 [Censor] Context updated: isReligiousContext=${isReligiousContext}${religiousMatchReason ? ` (${religiousMatchReason})` : ''}, isWhitelisted=${isWhitelisted}, channel="${currentChannelName}". Re-processing captions.`);
                   muteZones = [];
                   if (allCaptionPayloads && allCaptionPayloads.length > 0) {
                      allCaptionPayloads.forEach(data => processCaptionData(data.payload, data.isTranslated));
@@ -2543,7 +2585,9 @@ window.addEventListener('message', (event) => {
     return;
   }
   if (event.data.type === 'YOUTUBE_CAPTIONS_FETCHED') {
+    const pageKey = getPageCacheKey();
     event.data._timestamp = Date.now();
+    event.data._pageKey = pageKey;
     if (isYouTube) {
       allCaptionPayloads = [event.data];
     } else {
@@ -2570,7 +2614,8 @@ window.addEventListener('message', (event) => {
           lastFetchedCaptions: {
             payload: event.data.payload,
             isTranslated: event.data.isTranslated,
-            timestamp: Date.now()
+            timestamp: Date.now(),
+            pageKey: pageKey
           }
         });
       } catch(e) {}
@@ -2741,7 +2786,21 @@ function findProfanityZones(subtitles) {
           }
           paddedStart = Math.max(startSec, startSec + offset - padStart);
           paddedEnd = Math.min(startSec + 15, startSec + evDurationSec + offset + padEnd);
-        } else if (isFandango || isNetflix || isPrimeVideo || isParamount || isSpotify) {
+        } else if (isFandango) {
+          // Fandango at Home: Zero-offset alignment with balanced pre-mute & hold buffer
+          const offset = 0.00;
+          let padStart = 0.70;
+          let padEnd = 0.85;
+          if (muteAggressiveness === 1) {
+            padStart = 0.50;
+            padEnd = 0.65;
+          } else if (muteAggressiveness === 3) {
+            padStart = 1.00;
+            padEnd = 1.25;
+          }
+          paddedStart = Math.max(0, startSec + offset - padStart);
+          paddedEnd = Math.min(startSec + 15, startSec + evDurationSec + offset + padEnd);
+        } else if (isNetflix || isPrimeVideo || isParamount || isSpotify) {
           // WebVTT / SRT subtitle cues display on screen ~0.5s - 1.2s BEFORE spoken audio.
           // Shift forward by +0.75s to align exactly with voiced dialogue!
           const offset = 0.75;
@@ -2827,6 +2886,21 @@ function processCaptionData(data, isTranslated) {
   }
   
   if (!extensionEnabled || !Array.isArray(activeBlocklist) || activeBlocklist.length === 0) return;
+
+  // Guard against segment-relative DASH/HLS subtitle chunks reset to 0.00s mid-playback
+  if (isFandango && data.events.length <= 3) {
+    let maxEvStartMs = 0;
+    for (let i = 0; i < data.events.length; i++) {
+      const t = Number(data.events[i] && data.events[i].tStartMs) || 0;
+      if (t > maxEvStartMs) maxEvStartMs = t;
+    }
+    const vids = findVideos();
+    const activeVid = getActiveVideoElement(vids);
+    const curTime = activeVid ? activeVid.currentTime : 0;
+    if (curTime > 20 && maxEvStartMs < 10000) {
+      return;
+    }
+  }
   if (!Array.isArray(whitelistedChannels)) whitelistedChannels = [];
   if (!Array.isArray(safeList)) safeList = [];
   const baseWordsToCheck = getExpandedWords(activeBlocklist);
@@ -2982,20 +3056,23 @@ function processCaptionData(data, isTranslated) {
                   paddedStart = Math.max(0, wordStartSec - padStart);
                   paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
                 } else if (isFandango) {
-                  // Fandango at Home (Vudu): Subtitles stream in sync with media timeline (0.00s offset).
-                  // Pre-mute 1.00s earlier to catch spoken dialogue without initial syllable leakage,
-                  // and release promptly at 0.50s so clean dialogue following profanity is crystal clear!
+                  // Fandango at Home (Vudu): Balanced pre-mute & hold buffer so early-displaying
+                  // WebVTT cues never unmute before spoken profanity/blasphemy finishes.
                   const offset = 0.00;
                   wordStartSec += offset;
-                  wordEndSec += offset;
-                  padStart = 1.00;
-                  padEnd = 0.50;
+                  if (evDurationSec > 0 && evDurationSec <= 4.0) {
+                    wordEndSec = Math.max(wordEndSec + offset, Math.min(startSec + 4.0, startSec + evDurationSec));
+                  } else {
+                    wordEndSec += offset;
+                  }
+                  padStart = 0.70;
+                  padEnd = 0.85;
                   if (muteAggressiveness === 1) {
-                    padStart = 0.70;
-                    padEnd = 0.35;
+                    padStart = 0.50;
+                    padEnd = 0.65;
                   } else if (muteAggressiveness === 3) {
-                    padStart = 1.40;
-                    padEnd = 0.75;
+                    padStart = 1.00;
+                    padEnd = 1.25;
                   }
                   paddedStart = Math.max(0, wordStartSec - padStart);
                   paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
@@ -3087,8 +3164,10 @@ function processCaptionData(data, isTranslated) {
                   paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
                 }
                 
-                if (word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord') {
-                    const extraPad = (isPeacock || isFandango) ? 0.45 : (isDisneyPlus || isHulu || isPlex || isNetflix || isPrimeVideo || isTwitter || isMax || isParamount || isFacebook) ? 0.15 : 0.3;
+                const isBlasphemyPadWord = word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord' || (isFandango && (word === 'oh my god' || word === 'my god' || word === "christ's" || word === 'god damn you'));
+                if (isBlasphemyPadWord) {
+                    const fandangoExtra = (muteAggressiveness === 3) ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                    const extraPad = isFandango ? fandangoExtra : isPeacock ? 0.45 : (isDisneyPlus || isHulu || isPlex || isNetflix || isPrimeVideo || isTwitter || isMax || isParamount || isFacebook) ? 0.15 : 0.3;
                     paddedStart = Math.max(0, paddedStart - extraPad);
                     paddedEnd = paddedEnd + extraPad;
                 }
@@ -3599,6 +3678,7 @@ function startTrackingPlaytime() {
     }
     const activeVid = getActiveVideoElement(vids);
     if (isYouTube && activeVid && activeVid.paused) return;
+    if (isFandango && vids.length === 0) return;
     let maxTime = activeVid ? activeVid.currentTime : 0;
     if (maxTime === 0) {
       for (const v of vids) {
@@ -3739,15 +3819,19 @@ const track = v.textTracks[i];
                           } else if (isFandango) {
                             const offset = 0.00;
                             wordStartSec += offset;
-                            wordEndSec += offset;
-                            padStart = 1.00;
-                            padEnd = 0.50;
+                            if (evDurationSec > 0 && evDurationSec <= 4.0) {
+                              wordEndSec = Math.max(wordEndSec + offset, Math.min(startSec + 4.0, startSec + evDurationSec));
+                            } else {
+                              wordEndSec += offset;
+                            }
+                            padStart = 0.70;
+                            padEnd = 0.85;
                             if (muteAggressiveness === 1) {
-                              padStart = 0.70;
-                              padEnd = 0.35;
+                              padStart = 0.50;
+                              padEnd = 0.65;
                             } else if (muteAggressiveness === 3) {
-                              padStart = 1.40;
-                              padEnd = 0.75;
+                              padStart = 1.00;
+                              padEnd = 1.25;
                             }
                             paddedStart = Math.max(0, wordStartSec - padStart);
                             paddedEnd = Math.min(startSec + 15, wordEndSec + padEnd);
@@ -3833,15 +3917,22 @@ const track = v.textTracks[i];
                           }
                         }
                         
-                        if (word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord') {
-                            const extraPad = (isPeacock || isFandango) ? 0.45 : (isDisneyPlus || isHulu || isPlex || isPrimeVideo || isTwitter || isMax || isFacebook) ? 0.05 : 0.3;
+                        const isBlasphemyCueWord = word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord' || (isFandango && (word === 'oh my god' || word === 'my god' || word === "christ's" || word === 'god damn you'));
+                        if (isBlasphemyCueWord) {
+                            const fandangoExtra = (muteAggressiveness === 3) ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                            const extraPad = isFandango ? fandangoExtra : isPeacock ? 0.45 : (isDisneyPlus || isHulu || isPlex || isPrimeVideo || isTwitter || isMax || isFacebook) ? 0.05 : 0.3;
                             paddedStart = Math.max(0, paddedStart - extraPad);
                             paddedEnd = paddedEnd + extraPad;
                         }
                         
                         lastPaddedStart = paddedStart;
                         lastPaddedEnd = paddedEnd;
-                        muteZones.push({ start: paddedStart, end: paddedEnd, word: word });
+                        if (!isFandango || !muteZones.some(z => Math.abs(z.start - paddedStart) < 0.15 && Math.abs(z.end - paddedEnd) < 0.15)) {
+                          muteZones.push({ start: paddedStart, end: paddedEnd, word: word });
+                          if (isFandango && muteZones.length > 1) {
+                            muteZones.sort((a, b) => a.start - b.start);
+                          }
+                        }
                       }
                     });
 
@@ -4160,6 +4251,67 @@ const track = v.textTracks[i];
                   
                   if (!Array.isArray(activeBlocklist)) activeBlocklist = DEFAULT_BLOCKLIST;
                   let wordsToCheck = getExpandedWords(activeBlocklist);
+
+                  if (isFandango) {
+                    const fandangoMatches = [];
+                    wordsToCheck.forEach(word => {
+                      if (!word || typeof word !== 'string') return;
+                      const regex = getWordRegex(word);
+                      regex.lastIndex = 0;
+                      let match;
+                      while ((match = regex.exec(cleanTxt)) !== null) {
+                        fandangoMatches.push({ word, matchIdx: match.index });
+                        if (!regex.global) break;
+                      }
+                    });
+                    if (fandangoMatches.length > 0) {
+                      const textLen = cleanTxt.length || 1;
+                      const duration = cue.endTime - cue.startTime;
+                      let zoneAdded = false;
+                      const extraPadVal = (muteAggressiveness === 3) ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                      for (let k = 0; k < fandangoMatches.length; k++) {
+                        const fm = fandangoMatches[k];
+                        const pctStart = fm.matchIdx / textLen;
+                        const pctEnd = (fm.matchIdx + fm.word.length) / textLen;
+                        let wordStart = cue.startTime + pctStart * duration;
+                        let wordEnd = cue.startTime + pctEnd * duration;
+                        if (duration > 0 && duration <= 4.0) {
+                          wordEnd = Math.max(wordEnd, Math.min(cue.startTime + 4.0, cue.endTime));
+                        }
+                        let padStart = 0.70;
+                        let padEnd = 0.85;
+                        if (muteAggressiveness === 1) {
+                          padStart = 0.50;
+                          padEnd = 0.65;
+                        } else if (muteAggressiveness === 3) {
+                          padStart = 1.00;
+                          padEnd = 1.25;
+                        }
+                        if (fm.word === 'jesus' || fm.word === 'jesus christ' || fm.word === 'god' || fm.word === 'goddamn' || fm.word === 'god damn' || fm.word === 'christ' || fm.word === 'lord' || fm.word === 'oh my god' || fm.word === 'my god' || fm.word === "christ's" || fm.word === 'god damn you') {
+                          padStart += extraPadVal;
+                          padEnd += extraPadVal;
+                        }
+                        const paddedStart = Math.max(0, wordStart - padStart);
+                        const paddedEnd = Math.min(cue.startTime + 15, wordEnd + padEnd);
+                        if (!muteZones) muteZones = [];
+                        const zoneExists = muteZones.some(z => Math.abs(z.start - paddedStart) < 0.15 && Math.abs(z.end - paddedEnd) < 0.15);
+                        if (!zoneExists) {
+                          muteZones.push({ start: paddedStart, end: paddedEnd, word: fm.word });
+                          zoneAdded = true;
+                          console.log(`🤬 [Censor/TextTrack] Built MuteZone from TextTrack cue "${fm.word}": [${paddedStart.toFixed(2)}s - ${paddedEnd.toFixed(2)}s] | Cue Text: "${txt.trim()}"`);
+                        }
+                        if (activeVid.currentTime >= paddedStart && activeVid.currentTime <= paddedEnd) {
+                          shouldMute = true;
+                        }
+                      }
+                      if (zoneAdded && muteZones.length > 1) {
+                        muteZones.sort((a, b) => a.start - b.start);
+                      }
+                      if (shouldMute) break;
+                    }
+                    continue;
+                  }
+
                   let foundWord = null;
                   let matchIdx = -1;
                   
@@ -4446,18 +4598,18 @@ const subtitleObserver = new MutationObserver((mutations) => {
             cls.includes('popup') || cls.includes('dialog') || cls.includes('ad-') || cls.includes('promo') ||
             cls.includes('advertisement') || cls.includes('banner') || cls.includes('sponsor') || cls.includes('commercial') ||
             cls.includes('controls') || cls.includes('manager') || cls.includes('options') || cls.includes('selection') ||
-            cls.includes('cbs') || cls.includes('avia') || cls.includes('ad') ||
+            cls.includes('cbs') || cls.includes('avia') || cls.includes('ad') || cls.includes('playback__') ||
             id.includes('menu') || id.includes('settings') || id.includes('control') || id.includes('audio') ||
             id.includes('panel') || id.includes('list') || id.includes('select') ||
             id.includes('btn') || id.includes('button') || id.includes('dropdown') || id.includes('popover') ||
             id.includes('popup') || id.includes('dialog') || id.includes('ad-') || id.includes('promo') ||
             id.includes('advertisement') || id.includes('banner') || id.includes('sponsor') || id.includes('commercial') ||
             id.includes('controls') || id.includes('manager') || id.includes('options') || id.includes('selection') ||
-            id.includes('cbs') || id.includes('avia') || id.includes('ad');
+            id.includes('cbs') || id.includes('avia') || id.includes('ad') || id.includes('playback__');
         
         const isSpecificSubtitleClass = !hasMenuOrControlToken && (
-            cls.includes('shaka') || cls.includes('vudu') || cls.includes('fandango') || cls.includes('dss-hls-subtitle') || cls.includes('timed-text') || cls.includes('timedtext') || cls.includes('player-timedtext') || cls.includes('atvwebplayersdk') || cls.includes('cfq7fuo') || cls.includes('crgqtox') ||
-            id.includes('shaka') || id.includes('vudu') || id.includes('fandango') || id.includes('dss-hls-subtitle') || id.includes('timed-text') || id.includes('timedtext') || id.includes('atvwebplayersdk') ||
+            cls.includes('shaka') || cls.includes('vudu') || (tag !== 'body' && cls.includes('fandango')) || cls.includes('dss-hls-subtitle') || cls.includes('timed-text') || cls.includes('timedtext') || cls.includes('player-timedtext') || cls.includes('atvwebplayersdk') || cls.includes('cfq7fuo') || cls.includes('crgqtox') ||
+            id.includes('shaka') || id.includes('vudu') || (tag !== 'body' && id.includes('fandango')) || id.includes('dss-hls-subtitle') || id.includes('timed-text') || id.includes('timedtext') || id.includes('atvwebplayersdk') ||
             cls.includes('caption-window') || cls.includes('subtitle-window') || cls.includes('caption-text') || cls.includes('subtitle-text') ||
             cls.includes('caption-cue') || cls.includes('subtitle-cue') || cls.includes('player-caption') || cls.includes('cue') || id.includes('cue')
         );
@@ -4474,13 +4626,19 @@ const subtitleObserver = new MutationObserver((mutations) => {
             insideFacebookSubtitle = true;
         }
 
+        const isFandangoDomSubtitle = isFandango && hasVideo && step === 0 && (tag === 'div' || tag === 'span') &&
+            !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(rawText) && rawText.length <= 200 &&
+            !(checkT.querySelector && checkT.querySelector('button, a, svg, input, img, video, select, h1, h2, h3')) &&
+            (isInsideVideoPlayer(checkT) || (checkT.closest && checkT.closest('body > div') !== null));
+
         if ((hasVideo || isFacebook) && (
             (insidePlayer && hasSubtitleToken) || 
             isSpecificSubtitleClass || 
             isPlayerSubtitle ||
             insideHboCaptionOverlay ||
             isNetflixSubtitle ||
-            insideFacebookSubtitle
+            insideFacebookSubtitle ||
+            isFandangoDomSubtitle
         )) {
             isTargetSubtitle = true;
         }
@@ -4500,9 +4658,9 @@ const subtitleObserver = new MutationObserver((mutations) => {
             cls.includes('btn') || cls.includes('control') || cls.includes('button') || cls.includes('menu') || cls.includes('picker') || 
             cls.includes('volume') || cls.includes('progress') || cls.includes('timeline') || (cls.includes('time') && !cls.includes('timedtext') && !cls.includes('timed-text')) || 
             cls.includes('logo') || cls.includes('bar') || cls.includes('setting') || cls.includes('tooltip') || cls.includes('ad-') ||
-            cls.includes('cbs') || cls.includes('avia') ||
+            cls.includes('playback__') || cls.includes('cbs') || cls.includes('avia') ||
             id.includes('btn') || id.includes('control') || id.includes('button') || id.includes('menu') || id.includes('volume') || id.includes('progress') ||
-            id.includes('cbs') || id.includes('avia'))) {
+            id.includes('playback__') || id.includes('cbs') || id.includes('avia'))) {
             isUI = true;
         }
         checkT = checkT.parentElement || (checkT.getRootNode && checkT.getRootNode().host);
@@ -4601,22 +4759,30 @@ const subtitleObserver = new MutationObserver((mutations) => {
                 const wordStart = curTime + pctStart * estDuration;
                 const wordEnd = curTime + pctEnd * estDuration;
                 
-                const padStart = isFandango ? 0.80 : 0.40;
-                const padEnd = isMax ? 0.85 : 0.65;
+                let padStart = isFandango ? (muteAggressiveness === 3 ? 1.00 : (muteAggressiveness === 1 ? 0.50 : 0.70)) : 0.40;
+                let padEnd = isFandango ? (muteAggressiveness === 3 ? 1.60 : (muteAggressiveness === 1 ? 0.90 : 1.25)) : (isMax ? 0.85 : 0.65);
+                if (isFandango && (word === 'jesus' || word === 'jesus christ' || word === 'god' || word === 'goddamn' || word === 'god damn' || word === 'christ' || word === 'lord' || word === 'oh my god' || word === 'my god' || word === "christ's" || word === 'god damn you')) {
+                  const extra = muteAggressiveness === 3 ? 0.35 : (muteAggressiveness === 1 ? 0.15 : 0.25);
+                  padStart += extra;
+                  padEnd += extra;
+                }
                 const liveStart = Math.max(0, wordStart - padStart);
-                const liveEnd = wordEnd + padEnd;
+                const liveEnd = isFandango ? Math.max(wordEnd + padEnd, curTime + estDuration + 0.50) : (wordEnd + padEnd);
                 
                 if (!muteZones) muteZones = [];
-                const exists = muteZones.some(z => Math.abs(z.start - liveStart) < 0.3);
+                const exists = muteZones.some(z => Math.abs(z.start - liveStart) < 0.3 && Math.abs(z.end - liveEnd) < 0.3);
                 if (!exists) {
                   muteZones.push({ start: liveStart, end: liveEnd, word: word });
                   muteZones.sort((a, b) => a.start - b.start);
                   console.log(`🤬 [Censor/DOM] Created Proportional Live MuteZone for "${word}": [${liveStart.toFixed(2)}s - ${liveEnd.toFixed(2)}s] (pct: ${(pctStart*100).toFixed(0)}%-${(pctEnd*100).toFixed(0)}%)`);
                 }
                 
-                // If the bad word is right at the start of the sentence, trigger immediate mute
-                if (pctStart <= 0.20 && !isYouTube) {
+                // If the bad word is active right now or right at the start of the sentence, trigger immediate mute
+                if ((isFandango || pctStart <= 0.20) && !isYouTube) {
                   if (curTime >= liveStart && curTime <= liveEnd) {
+                    if (isFandango && !networkIsMuting) {
+                      networkIsMuting = true;
+                    }
                     updatePlayerState();
                   }
                 }
@@ -4692,6 +4858,16 @@ const subtitleObserver = new MutationObserver((mutations) => {
         }
         if (isElementVideoPlayerUI(targetNode) || isElementVideoPlayerUI(targetNode.parentElement)) {
            continue;
+        }
+        // On Fandango, only auto-hide unflagged clean DOM nodes when they are known subtitles or styled like overlay captions
+        if (isFandango && !containsBadWord && !(canonical && isTextKnownSubtitle(canonical))) {
+           let isStyledCaption = false;
+           try {
+              const cs = window.getComputedStyle(targetNode);
+              const pcs = targetNode.parentElement ? window.getComputedStyle(targetNode.parentElement) : null;
+              isStyledCaption = cs.pointerEvents === 'none' || cs.textAlign === 'center' || (pcs && pcs.pointerEvents === 'none');
+           } catch(e) {}
+           if (!isStyledCaption) continue;
         }
         targetNode.setAttribute('data-bootube-hidden', 'true');
         targetNode.style.setProperty('color', 'transparent', 'important');
@@ -4884,11 +5060,18 @@ function getSubtitleSegments() {
               cls.includes('control') || cls.includes('button') || cls.includes('menu') || cls.includes('picker') || 
               cls.includes('volume') || cls.includes('progress') || cls.includes('timeline') || (cls.includes('time') && !cls.includes('timedtext') && !cls.includes('timed-text')) || 
               cls.includes('logo') || cls.includes('bar') || cls.includes('setting') || cls.includes('tooltip') || cls.includes('ad-') ||
-              cls.includes('scrub') || cls.includes('slider') || cls.includes('play') || cls.includes('pause') ||
+              cls.includes('playback__') || cls.includes('scrub') || cls.includes('slider') || cls.includes('play') || cls.includes('pause') ||
               id.includes('control') || id.includes('button') || id.includes('menu') || id.includes('volume') || id.includes('progress') ||
-              id.includes('scrub') || id.includes('slider') || id.includes('play') || id.includes('pause');
+              id.includes('playback__') || id.includes('scrub') || id.includes('slider') || id.includes('play') || id.includes('pause');
 
-          if (!hasSubtitleParent && !isFacebookSub && isButtonOrControl) {
+          const isFandangoOverlaySeg = isFandango && !isButtonOrControl &&
+              (parent.tagName === 'DIV' || parent.tagName === 'SPAN') &&
+              !(parent.querySelector && parent.querySelector('button, a, svg, input, img, video, select, h1, h2, h3')) &&
+              !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(node.nodeValue.trim()) &&
+              node.nodeValue.trim().length <= 200 &&
+              (isInsideVideoPlayer(parent) || (parent.closest && parent.closest('body > div') !== null));
+
+          if (!hasSubtitleParent && !isFacebookSub && !isFandangoOverlaySeg && isButtonOrControl) {
               isUI = true;
           }
          if (curr === rootNode) break;
@@ -4897,7 +5080,13 @@ function getSubtitleSegments() {
       if (isUI) {
          hasSubtitleParent = false;
       }
-      if (!isUI && hasSubtitleParent && isCaptionVisible(parent)) {
+      const isFandangoSegMatch = isFandango && !isUI &&
+          (parent.tagName === 'DIV' || parent.tagName === 'SPAN') &&
+          !(parent.querySelector && parent.querySelector('button, a, svg, input, img, video, select, h1, h2, h3')) &&
+          !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(node.nodeValue.trim()) &&
+          node.nodeValue.trim().length <= 200 &&
+          (isInsideVideoPlayer(parent) || (parent.closest && parent.closest('body > div') !== null));
+      if (!isUI && (hasSubtitleParent || isFandangoSegMatch) && isCaptionVisible(parent)) {
          if (!segments.includes(parent)) {
             segments.push(parent);
          }

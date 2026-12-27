@@ -872,24 +872,31 @@
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
-      if (line.includes('-->')) {
+      if (line.includes('-->') && !line.includes('<!--') && !line.includes('--!>')) {
         const parts = line.split('-->');
+        if (parts.length < 2) continue;
         const startStr = parts[0].trim();
-        const endStr = parts[1].trim().split(' ')[0]; // safely trim first
+        const endStr = parts[1].trim().split(/\s+/)[0]; // safely trim first
 
         const parseTime = (timeStr) => {
           const cleanStr = timeStr.replace(',', '.');
           const p = cleanStr.split(':');
           if (p.length === 2) {
-            return (parseFloat(p[0]) * 60 + parseFloat(p[1])) * 1000;
+            const m = parseFloat(p[0]), s = parseFloat(p[1]);
+            return (!isNaN(m) && !isNaN(s)) ? (m * 60 + s) * 1000 : NaN;
           } else if (p.length === 3) {
-            return (parseFloat(p[0]) * 3600 + parseFloat(p[1]) * 60 + parseFloat(p[2])) * 1000;
+            const h = parseFloat(p[0]), m = parseFloat(p[1]), s = parseFloat(p[2]);
+            return (!isNaN(h) && !isNaN(m) && !isNaN(s)) ? (h * 3600 + m * 60 + s) * 1000 : NaN;
           }
-          return 0;
+          return NaN;
         };
 
         const startMs = parseTime(startStr);
         const endMs = parseTime(endStr);
+        if (isNaN(startMs) || isNaN(endMs) || endMs < startMs) {
+          currentEvent = null;
+          continue;
+        }
 
         currentEvent = {
           tStartMs: Math.round(startMs),
@@ -897,7 +904,7 @@
           segs: []
         };
         events.push(currentEvent);
-      } else if (currentEvent && line !== '' && !line.includes('STYLE') && !line.includes('::cue()') && !line.startsWith('WEBVTT')) {
+      } else if (currentEvent && line !== '' && !line.includes('STYLE') && !line.includes('::cue()') && !line.startsWith('WEBVTT') && !line.startsWith('X-TIMESTAMP-MAP')) {
         // Remove HTML tags like <i>
         const cleanText = line.replace(/<[^>]*>/g, '').trim();
         // Ignore image sprite / storyboard / thumbnail coordinates (e.g. image.jpg#xywh=0,0,160,90)
@@ -971,11 +978,17 @@
   function parseXMLSubtitles(text) {
     const events = [];
     try {
+      // Bail early if payload is not XML/TTML timed text
+      if (!text || (!text.includes('begin=') && !text.includes(':begin='))) {
+        return { events };
+      }
+
       const parseTime = (timeStr) => {
-        if (!timeStr) return 0;
+        if (!timeStr) return NaN;
         const str = String(timeStr).trim();
         if (str.endsWith('t')) {
           const rawVal = parseFloat(str.slice(0, -1));
+          if (isNaN(rawVal)) return NaN;
           if (rawVal > 100000000) {
             return (rawVal / 10000000) * 1000;
           }
@@ -1010,7 +1023,8 @@
           const secs = parseFloat(parts[1]);
           return (mins + secs) * 1000;
         }
-        return (parseFloat(str) * 1000) || 0;
+        const num = parseFloat(str);
+        return isNaN(num) ? NaN : num * 1000;
       };
 
       const getAttr = (elem, attrName) => {
@@ -1038,32 +1052,40 @@
         doc = parser.parseFromString(text, 'text/xml');
       } catch(e) {}
       if (!doc || doc.getElementsByTagName('parsererror').length > 0) {
-        try {
-          if (window.trustedTypes && typeof window.trustedTypes.createPolicy === 'function') {
-            try {
-              const policy = window.trustedTypes.defaultPolicy || window.trustedTypes.createPolicy('bootube-parser', { createHTML: s => s });
-              doc = parser.parseFromString(policy.createHTML(text), 'text/html');
-            } catch(policyErr) {
-              doc = null;
+        if (text.includes('<tt') || text.includes('<p') || text.includes('<dfxp')) {
+          try {
+            if (window.trustedTypes && typeof window.trustedTypes.createPolicy === 'function') {
+              try {
+                const policy = window.trustedTypes.defaultPolicy || window.trustedTypes.createPolicy('bootube-parser', { createHTML: s => s });
+                doc = parser.parseFromString(policy.createHTML(text), 'text/html');
+              } catch(policyErr) {
+                doc = null;
+              }
+            } else {
+              doc = parser.parseFromString(text, 'text/html');
             }
-          } else {
-            doc = parser.parseFromString(text, 'text/html');
+          } catch(htmlErr) {
+            doc = null;
           }
-        } catch(htmlErr) {
-          doc = null;
         }
       }
 
       const allElems = (doc && doc.querySelectorAll) ? doc.querySelectorAll('*') : [];
       for (let i = 0; i < allElems.length; i++) {
         const el = allElems[i];
+        const tagLower = el.tagName ? el.tagName.toLowerCase() : '';
+        if ((tagLower === 'body' || tagLower === 'div') && el.querySelector && el.querySelector('p[begin], span[begin]')) {
+          continue;
+        }
         const beginAttr = getAttr(el, 'begin');
         if (beginAttr) {
           const endAttr = getAttr(el, 'end');
           const durAttr = getAttr(el, 'dur');
           
           const startMs = parseTime(beginAttr);
+          if (isNaN(startMs)) continue;
           let endMs = endAttr ? parseTime(endAttr) : (durAttr ? startMs + parseTime(durAttr) : startMs + 3000);
+          if (isNaN(endMs) || endMs < startMs) endMs = startMs + 3000;
           
           const subText = el.textContent.trim().replace(/\s+/g, ' ');
           if (subText) {
@@ -1091,7 +1113,9 @@
           const rawContent = m[3].replace(/<[^>]*>?/gm, '').trim();
           if (rawContent) {
             const startMs = parseTime(beginAttr);
-            const endMs = endAttr ? parseTime(endAttr) : (durAttr ? startMs + parseTime(durAttr) : startMs + 3000);
+            if (isNaN(startMs)) continue;
+            let endMs = endAttr ? parseTime(endAttr) : (durAttr ? startMs + parseTime(durAttr) : startMs + 3000);
+            if (isNaN(endMs) || endMs < startMs) endMs = startMs + 3000;
             events.push({
               tStartMs: Math.round(startMs),
               dDurationMs: Math.round(endMs - startMs),
@@ -1117,10 +1141,14 @@
       if (Array.isArray(list) && list.length > 0) {
         for (let i = 0; i < list.length; i++) {
           const item = list[i];
-          if (!item) continue;
+          if (!item || typeof item !== 'object') continue;
+          // Require an actual timing field so unrelated JSON payloads (catalog, player metadata) never parse as t=0 subtitles
+          if (item.tStartMs === undefined && item.start === undefined && item.startTime === undefined) continue;
 
-          let startMs = item.tStartMs !== undefined ? item.tStartMs : (item.start !== undefined ? parseFloat(item.start) * (item.start > 100000 ? 1 : 1000) : (item.startTime !== undefined ? parseFloat(item.startTime) * 1000 : 0));
-          let endMs = item.dDurationMs !== undefined ? startMs + item.dDurationMs : (item.end !== undefined ? parseFloat(item.end) * (item.end > 100000 ? 1 : 1000) : (item.endTime !== undefined ? parseFloat(item.endTime) * 1000 : startMs + 3000));
+          let startMs = item.tStartMs !== undefined ? parseFloat(item.tStartMs) : (item.start !== undefined ? parseFloat(item.start) * (item.start > 100000 ? 1 : 1000) : parseFloat(item.startTime) * 1000);
+          if (isNaN(startMs)) continue;
+          let endMs = item.dDurationMs !== undefined ? startMs + parseFloat(item.dDurationMs) : (item.end !== undefined ? parseFloat(item.end) * (item.end > 100000 ? 1 : 1000) : (item.endTime !== undefined ? parseFloat(item.endTime) * 1000 : startMs + 3000));
+          if (isNaN(endMs) || endMs < startMs) endMs = startMs + 3000;
           
           let textStr = '';
           if (typeof item.text === 'string') textStr = item.text;
@@ -1310,7 +1338,7 @@
       } catch(e) {}
       if (url && (isDisney || isHulu || isPlex || isFandango || isNetflix || isTwitter || isFacebook || isMax || isParamount || isPeacock)) {
         const urlStr = url.toString().toLowerCase();
-        const isSubtitleUrl = urlStr.includes('.vtt') || urlStr.includes('vtt') || urlStr.includes('.srt') || urlStr.includes('/subtitles') || urlStr.includes('caption') || urlStr.includes('timedtext') || urlStr.includes('ttml') || urlStr.includes('nflx') || urlStr.includes('beam') || urlStr.includes('hbo') || urlStr.includes('max') || urlStr.includes('wbd') || urlStr.includes('peacock') || urlStr.includes('bamgrid') || urlStr.includes('netflix') || urlStr.includes('/library/streams/') || (isPlex && (urlStr.includes('stream') || urlStr.includes('sub')));
+        const isSubtitleUrl = urlStr.includes('.vtt') || urlStr.includes('vtt') || urlStr.includes('.srt') || urlStr.includes('.dfxp') || urlStr.includes('/subtitle') || urlStr.includes('caption') || urlStr.includes('closedcaption') || urlStr.includes('timedtext') || urlStr.includes('ttml') || urlStr.includes('wvtt') || urlStr.includes('nflx') || urlStr.includes('beam') || urlStr.includes('hbo') || urlStr.includes('max') || urlStr.includes('wbd') || urlStr.includes('peacock') || urlStr.includes('bamgrid') || urlStr.includes('netflix') || urlStr.includes('/library/streams/') || (isPlex && (urlStr.includes('stream') || urlStr.includes('sub')));
         
         const isApiExceptSubtitles = urlStr.includes('/api/') && !isSubtitleUrl && !isMax && !isPeacock && !isNetflix;
         const isThumbnailUrl = urlStr.includes('thumb') || urlStr.includes('storyboard') || urlStr.includes('sprite') || urlStr.includes('preview') || urlStr.includes('trickplay') || urlStr.includes('.jpg') || urlStr.includes('.png') || urlStr.includes('.webp') || urlStr.includes('thumbnails') || urlStr.includes('#xywh=');
@@ -1324,7 +1352,7 @@
               if (parsedData && parsedData.events && parsedData.events.length > 0) {
                 console.log(`🐭 [BooTube/Network Engine] Intercepted and parsed ${parsedData.events.length} subtitle events from: ${urlStr.slice(0, 80)}`);
                 broadcastMessage({ type: 'YOUTUBE_CAPTIONS_FETCHED', payload: parsedData, isTranslated: false });
-                if (mainWorldHideCC && !isParamount && !isNetflix) {
+                if (mainWorldHideCC && !isParamount && !isNetflix && !isFandango) {
                   const stripped = stripXMLSubtitles(stripWebVTTText(text));
                   return new Response(stripped, { status: response.status, statusText: response.statusText, headers: response.headers });
                 }
@@ -1363,40 +1391,12 @@
       try {
         const u = url.toString().toLowerCase();
         const isThumbnailXhr = u.includes('thumb') || u.includes('storyboard') || u.includes('sprite') || u.includes('preview') || u.includes('trickplay') || u.includes('.jpg') || u.includes('.png') || u.includes('.webp') || u.includes('#xywh=');
-        if (!isThumbnailXhr && (u.includes('.vtt') || u.includes('vtt') || u.includes('.srt') || u.includes('/subtitles') || u.includes('caption') || u.includes('timedtext') || u.includes('ttml') || u.includes('seg') || u.includes('beam') || u.includes('wbd') || u.includes('nflx') || u.includes('peacock') || u.includes('netflix') || u.includes('manifest') || u.includes('licensing') || u.includes('range') || u.includes('/library/streams/') || (isPlex && (u.includes('stream') || u.includes('sub'))))) {
+        if (!isThumbnailXhr && (u.includes('.vtt') || u.includes('vtt') || u.includes('.srt') || u.includes('.dfxp') || u.includes('.xml') || u.includes('/subtitle') || u.includes('caption') || u.includes('closedcaption') || u.includes('/cc/') || u.includes('timedtext') || u.includes('ttml') || u.includes('wvtt') || u.includes('seg') || u.includes('beam') || u.includes('wbd') || u.includes('nflx') || u.includes('peacock') || u.includes('netflix') || u.includes('manifest') || u.includes('licensing') || u.includes('range') || u.includes('/library/streams/') || (isPlex && (u.includes('stream') || u.includes('sub'))))) {
           this._isSubtitleXhr = true;
         }
       } catch(e) {}
     }
     return originalXHROpen.call(this, method, url, ...rest);
-  };
-
-  XMLHttpRequest.prototype.send = function(...args) {
-    this.addEventListener('load', function() {
-      try {
-        if (!this._bootubeParsed) {
-          let raw = null;
-          try { raw = this.response || this.responseText; } catch(e) {}
-          let text = '';
-          if (typeof raw === 'string') {
-            text = raw;
-          } else if (raw instanceof ArrayBuffer) {
-            text = new TextDecoder('utf-8').decode(raw);
-          } else if (raw && ArrayBuffer.isView(raw)) {
-            text = new TextDecoder('utf-8').decode(raw.buffer);
-          }
-          if (text && text.length > 20) {
-            const parsedData = parseUniversalSubtitles(text);
-            if (parsedData && parsedData.events && parsedData.events.length > 0) {
-              this._bootubeParsed = true;
-              console.log(`🐭 [BooTube/XHR Engine] Intercepted and parsed ${parsedData.events.length} subtitle events via XHR load event!`);
-              broadcastMessage({ type: 'YOUTUBE_CAPTIONS_FETCHED', payload: parsedData, isTranslated: false });
-            }
-          }
-        }
-      } catch(e) {}
-    });
-    return originalXHRSend.apply(this, args);
   };
 
   const realResponseTextDesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText');
@@ -1418,7 +1418,7 @@
               }
             } catch(e) {}
           }
-          if (mainWorldHideCC && !isParamount && !isNetflix && text) {
+          if (mainWorldHideCC && !isParamount && !isNetflix && !isFandango && text) {
             return stripXMLSubtitles(stripWebVTTText(text));
           }
         }
@@ -1452,7 +1452,7 @@
               }
             } catch(e) {}
           }
-          if (mainWorldHideCC && !isParamount && !isNetflix && typeof raw === 'string') {
+          if (mainWorldHideCC && !isParamount && !isNetflix && !isFandango && typeof raw === 'string') {
             return stripXMLSubtitles(stripWebVTTText(raw));
           }
         }
@@ -1486,12 +1486,6 @@
 
   XMLHttpRequest.prototype.send = function(...args) {
     this.addEventListener('load', function() {
-      let topHost = '';
-      try {
-        if (window.top && window.top.location) {
-          topHost = window.top.location.hostname || '';
-        }
-      } catch(e) {}
       if (this._interceptUrl && this._interceptUrl.includes('/color-lyrics/v2/track/')) {
         try {
           const converted = convertSpotifyLyricsToBooTube(this.responseText);
@@ -1514,6 +1508,34 @@
           console.log("🤬 [Censor] Could not parse XHR timedtext as JSON.");
         }
       }
+
+      try {
+        const u = (this._interceptUrl || '').toString().toLowerCase();
+        const isThumbnailXhr = u.includes('thumb') || u.includes('storyboard') || u.includes('sprite') || u.includes('preview') || u.includes('trickplay') || u.includes('.jpg') || u.includes('.png') || u.includes('.webp') || u.includes('#xywh=');
+        if (!this._bootubeParsed && !isThumbnailXhr && !u.includes('/api/timedtext') && !u.includes('graphql') && (this._isSubtitleXhr || isFandango || isDisney || isHulu || isPlex || isNetflix || isMax || isParamount || isPeacock)) {
+          let raw = null;
+          try { raw = realResponseDesc && realResponseDesc.get ? realResponseDesc.get.call(this) : this.response; } catch(e) {}
+          if (!raw) {
+            try { raw = realResponseTextDesc && realResponseTextDesc.get ? realResponseTextDesc.get.call(this) : this.responseText; } catch(e) {}
+          }
+          let text = '';
+          if (typeof raw === 'string') {
+            text = raw;
+          } else if (raw instanceof ArrayBuffer) {
+            text = new TextDecoder('utf-8').decode(raw);
+          } else if (raw && ArrayBuffer.isView(raw)) {
+            text = new TextDecoder('utf-8').decode(raw.buffer);
+          }
+          if (text && text.length > 20) {
+            const parsedData = parseUniversalSubtitles(text);
+            if (parsedData && parsedData.events && parsedData.events.length > 0) {
+              this._bootubeParsed = true;
+              console.log(`🐭 [BooTube/XHR Engine] Intercepted and parsed ${parsedData.events.length} subtitle events via XHR load event!`);
+              broadcastMessage({ type: 'YOUTUBE_CAPTIONS_FETCHED', payload: parsedData, isTranslated: false });
+            }
+          }
+        }
+      } catch(e) {}
     });
     return originalXHRSend.apply(this, args);
   };
