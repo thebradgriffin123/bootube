@@ -1,0 +1,16 @@
+name: bootube-theater
+region: nyc
+domains:
+  - domain: theater.bootube.app
+    type: PRIMARY
+static_sites:
+  - name: bootube-theater
+    github:
+      repo: thebradgriffin123/bootube
+      branch: main
+      deploy_on_push: true
+    source_dir: /bootube-theater
+    build_command: npm ci && npm run build
+    output_dir: dist
+    catchall_document: index.html
+    environment_slug: node-js
