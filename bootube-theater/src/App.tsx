@@ -6,9 +6,9 @@ import {
   Clock,
   FileUp,
   Film,
+  Headphones,
   ListMusic,
   Mic,
-  MicOff,
   Moon,
   Pause,
   Play,
@@ -35,6 +35,7 @@ const OLED_STORAGE_KEY = 'bootube-theater-oled-mode-v1';
 
 const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   mode: 'comfort',
+  maskScope: 'sentence',
   btLatencyMs: 200,
   prePadMs: 150,
   postPadMs: 150,
@@ -43,6 +44,8 @@ const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   minAmbientVolume: 0.2,
   maxAmbientVolume: 0.78,
   keepAliveEnabled: true,
+  passthroughEnabled: false,
+  passthroughVolume: 0.9,
 };
 
 function loadStoredAudioSettings(): AudioSettings {
@@ -105,6 +108,7 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const clockMsRef = useRef<number>(0);
   const isPlayingRef = useRef<boolean>(false);
+  const pendingResyncRef = useRef<{ targetMs: number; seenAtPerfMs: number } | null>(null);
   const settingsRef = useRef<AudioSettings>(audioSettings);
   settingsRef.current = audioSettings;
 
@@ -114,8 +118,15 @@ export default function App() {
     [cues],
   );
   const flaggedEvents = useMemo(
-    () => computeFlaggedEvents(cues, filterWords, audioSettings.prePadMs, audioSettings.postPadMs),
-    [cues, filterWords, audioSettings.prePadMs, audioSettings.postPadMs],
+    () =>
+      computeFlaggedEvents(
+        cues,
+        filterWords,
+        audioSettings.prePadMs,
+        audioSettings.postPadMs,
+        audioSettings.maskScope,
+      ),
+    [cues, filterWords, audioSettings.prePadMs, audioSettings.postPadMs, audioSettings.maskScope],
   );
   const flaggedEventsRef = useRef(flaggedEvents);
   flaggedEventsRef.current = flaggedEvents;
@@ -131,10 +142,30 @@ export default function App() {
       const current = clockMsRef.current;
       const drift = targetMs - current;
 
-      if (!hasSyncLock || Math.abs(drift) > 2600) {
+      if (!hasSyncLock) {
+        pendingResyncRef.current = null;
         updateClockAbsolute(targetMs);
-      } else if (match.confidence >= 0.62) {
-        updateClockAbsolute(Math.round(current + drift * 0.65));
+      } else if (Math.abs(drift) <= 6000) {
+        pendingResyncRef.current = null;
+        if (match.confidence >= 0.58) {
+          updateClockAbsolute(Math.round(current + drift * 0.65));
+        }
+      } else {
+        // Large mid-movie jump: require strong confidence OR 2 consistent cues within 18s
+        const nowPerf = performance.now();
+        const prev = pendingResyncRef.current;
+        const confirmedTwice =
+          prev !== null &&
+          nowPerf - prev.seenAtPerfMs <= 15000 &&
+          Math.abs(targetMs - prev.targetMs) <= 18000;
+
+        if (match.confidence >= 0.74 || confirmedTwice) {
+          pendingResyncRef.current = null;
+          updateClockAbsolute(targetMs);
+        } else {
+          pendingResyncRef.current = { targetMs, seenAtPerfMs: nowPerf };
+          return;
+        }
       }
 
       setHasSyncLock(true);
@@ -186,17 +217,26 @@ export default function App() {
     setAudioSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // Ambient microphone analyser lifecycle
+  // Ambient microphone analyser & Play-Thru-Phone passthrough lifecycle
   useEffect(() => {
-    if (audioSettings.ambientScaling) {
-      void sharedAudioEngine.startAmbientMonitor(speech.selectedMicId || undefined);
-    } else {
-      sharedAudioEngine.stopAmbientMonitor();
-    }
+    void sharedAudioEngine.configureMicPipeline({
+      deviceId: speech.selectedMicId || undefined,
+      ambientScaling: audioSettings.ambientScaling,
+      passthroughEnabled: audioSettings.passthroughEnabled,
+      passthroughVolume: audioSettings.passthroughVolume,
+    });
+  }, [
+    audioSettings.ambientScaling,
+    audioSettings.passthroughEnabled,
+    audioSettings.passthroughVolume,
+    speech.selectedMicId,
+  ]);
+
+  useEffect(() => {
     return () => {
       sharedAudioEngine.stopAmbientMonitor();
     };
-  }, [audioSettings.ambientScaling, speech.selectedMicId]);
+  }, []);
 
   // Playback clock + lookahead audio scheduling loop
   useEffect(() => {
@@ -229,7 +269,7 @@ export default function App() {
 
     const backupTimer = window.setInterval(() => {
       stepClock(performance.now());
-      if (settingsRef.current.ambientScaling) {
+      if (settingsRef.current.ambientScaling || settingsRef.current.passthroughEnabled) {
         setAmbientMetrics(sharedAudioEngine.sampleAmbientMetrics(settingsRef.current));
       }
     }, 35);
@@ -242,8 +282,13 @@ export default function App() {
 
   const handlePlayPause = async () => {
     await sharedAudioEngine.ensureInitialized(audioSettings.keepAliveEnabled);
-    if (audioSettings.ambientScaling) {
-      await sharedAudioEngine.startAmbientMonitor(speech.selectedMicId || undefined);
+    if (audioSettings.ambientScaling || audioSettings.passthroughEnabled) {
+      await sharedAudioEngine.configureMicPipeline({
+        deviceId: speech.selectedMicId || undefined,
+        ambientScaling: audioSettings.ambientScaling,
+        passthroughEnabled: audioSettings.passthroughEnabled,
+        passthroughVolume: audioSettings.passthroughVolume,
+      });
     }
     const nextPlaying = !isPlaying;
     isPlayingRef.current = nextPlaying;
@@ -256,6 +301,17 @@ export default function App() {
   const handleToggleAutoSync = async () => {
     await sharedAudioEngine.ensureInitialized(audioSettings.keepAliveEnabled);
     speech.toggleListening();
+  };
+
+  const handleTogglePassthrough = async () => {
+    await sharedAudioEngine.ensureInitialized(audioSettings.keepAliveEnabled);
+    const next = !audioSettings.passthroughEnabled;
+    handleChangeAudioSettings({ passthroughEnabled: next });
+    setStatusAnnouncement(
+      next
+        ? 'Play Through Phone enabled. Keep earbuds in Quiet ANC mode.'
+        : 'Play Through Phone turned off.',
+    );
   };
 
   const handleTestBurst = async () => {
@@ -335,7 +391,17 @@ export default function App() {
     ? Math.max(0, nextFlaggedEvent.windowStartMs - audioSettings.btLatencyMs)
     : 0;
   const countdownToNextMs = nextFlaggedEvent ? Math.max(0, nextTriggerMs - clockMs) : 0;
-  const currentCue = activeCueIndex >= 0 ? cues[activeCueIndex] : null;
+  const rollingScriptCues = useMemo(() => {
+    if (cues.length === 0) return [];
+    let anchor = activeCueIndex;
+    if (anchor < 0) {
+      anchor = cues.findIndex((c) => c.endMs >= clockMs);
+      if (anchor < 0) anchor = Math.max(0, cues.length - 1);
+    }
+    const startIdx = Math.max(0, anchor - 1);
+    const endIdx = Math.min(cues.length, startIdx + 4);
+    return cues.slice(startIdx, endIdx);
+  }, [cues, activeCueIndex, clockMs]);
   const isBooActive = isPlaying || speech.isListening || engineStatus.maskingActive;
 
   return (
@@ -485,47 +551,86 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Big One-Handed Primary Controls */}
+              {/* Big One-Handed Primary Controls (Auto-Listen Hero + Manual Start/Pause) */}
               <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => void handlePlayPause()}
-                  className="bt-primary-btn inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold"
-                >
-                  {isPlaying ? (
-                    <>
-                      <Pause className="h-5 w-5" aria-hidden="true" />
-                      <span>Pause Sync</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-5 w-5" aria-hidden="true" />
-                      <span>Start Sync</span>
-                    </>
-                  )}
-                </button>
-
                 <button
                   type="button"
                   aria-pressed={speech.isListening}
                   onClick={() => void handleToggleAutoSync()}
-                  className={`inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-bold transition-colors ${
+                  className={`inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold transition-colors ${
                     speech.isListening
                       ? 'bt-alert-btn'
-                      : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                      : 'bt-primary-btn'
                   }`}
                 >
-                  {speech.isListening ? (
+                  <Mic className={`h-5 w-5 ${speech.isListening ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                  <span>{speech.isListening ? 'Listening...' : 'Auto-Listen'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handlePlayPause()}
+                  className="inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 text-sm font-bold text-white hover:bg-white/10"
+                >
+                  {isPlaying ? (
                     <>
-                      <Mic className="h-5 w-5 animate-pulse" aria-hidden="true" />
-                      <span>Listening</span>
+                      <Pause className="h-5 w-5 text-[#4789f0]" aria-hidden="true" />
+                      <span>Pause Sync</span>
                     </>
                   ) : (
                     <>
-                      <MicOff className="h-5 w-5 text-[#4789f0]" aria-hidden="true" />
-                      <span>Auto-Listen</span>
+                      <Play className="h-5 w-5 text-[#4789f0]" aria-hidden="true" />
+                      <span>Manual Play</span>
                     </>
                   )}
+                </button>
+              </div>
+
+              {/* Quick Toggle Strip: Play Thru Phone + Sentence/Word Masking */}
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={audioSettings.passthroughEnabled}
+                  onClick={() => void handleTogglePassthrough()}
+                  className={`inline-flex min-h-11 items-center justify-between gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                    audioSettings.passthroughEnabled
+                      ? engineStatus.passthroughMuted
+                        ? 'border-[#fd533b] bg-[#d7361f]/20 text-[#fca5a5]'
+                        : 'border-[#1ce783]/60 bg-[#1ce783]/15 text-[#1ce783]'
+                      : 'border-white/10 bg-black/25 text-[#a0a5aa] hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Headphones className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Thru Phone</span>
+                  </span>
+                  <span className="font-mono">
+                    {audioSettings.passthroughEnabled
+                      ? engineStatus.passthroughMuted
+                        ? 'MUTED'
+                        : 'ON'
+                      : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={audioSettings.maskScope === 'sentence'}
+                  onClick={() =>
+                    handleChangeAudioSettings({
+                      maskScope: audioSettings.maskScope === 'sentence' ? 'word' : 'sentence',
+                    })
+                  }
+                  className={`inline-flex min-h-11 items-center justify-between gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                    audioSettings.maskScope === 'sentence'
+                      ? 'border-[#4789f0]/60 bg-[#4789f0]/15 text-[#60a5fa]'
+                      : 'border-white/10 bg-black/25 text-[#a0a5aa] hover:text-white'
+                  }`}
+                >
+                  <span>Mask Mode</span>
+                  <span className="font-mono">
+                    {audioSettings.maskScope === 'sentence' ? 'SENTENCE' : 'WORD'}
+                  </span>
                 </button>
               </div>
 
@@ -592,48 +697,88 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Active Closed Caption Box */}
-              <div className="bt-card-dark p-3.5">
-                <div className="mb-1.5 flex items-center justify-between text-xs text-[#8c9298]">
-                  <span>
-                    {currentCue ? `Cue #${currentCue.id} • ${formatClockMs(currentCue.startMs, false)}` : 'Live Subtitles'}
-                  </span>
-                  {speech.lastMatch && (
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#1ce783]">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{Math.round(speech.lastMatch.confidence * 100)}% Lock</span>
-                    </span>
-                  )}
-                </div>
-                <p className="min-h-11 text-sm leading-relaxed text-white">
-                  {currentCue
-                    ? censorDisplayText(currentCue.text, filterWords, revealWords)
-                    : 'Tap Start Sync, Auto-Listen, or jump to any line in Script & Flags.'}
-                </p>
-              </div>
-
-              {/* Speech Recognition Status */}
-              {(speech.liveTranscript || speech.lastMatch || speech.speechError) && (
+              {/* Ear Heard Live Recognition Feed (always shown while listening or after match) */}
+              {(speech.isListening || speech.liveTranscript || speech.lastMatch || speech.speechError) && (
                 <div className="bt-card-dark space-y-1.5 px-3.5 py-2.5 text-xs">
-                  {speech.liveTranscript && (
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-[#8c9298]">Heard:</span>
-                      <span className="text-right font-mono text-white/90">“{speech.liveTranscript}”</span>
-                    </div>
-                  )}
-                  {speech.lastMatch && (
-                    <div className="flex items-start justify-between gap-2 border-t border-white/5 pt-1.5">
-                      <span className="font-medium text-[#4789f0]">Matched #{speech.lastMatch.cueId}:</span>
-                      <span className="text-right text-white/85">
-                        {censorDisplayText(speech.lastMatch.cueText, filterWords, revealWords)}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-medium text-[#60a5fa]">
+                      <Mic className={`h-3.5 w-3.5 ${speech.isListening ? 'animate-pulse text-[#4789f0]' : ''}`} aria-hidden="true" />
+                      <span>Ear Heard (Live)</span>
+                    </span>
+                    {speech.lastMatch && (
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#1ce783]">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{Math.round(speech.lastMatch.confidence * 100)}% Lock #{speech.lastMatch.cueId}</span>
                       </span>
-                    </div>
-                  )}
+                    )}
+                  </div>
+                  <p className="font-mono text-white/95">
+                    {speech.liveTranscript
+                      ? `“${speech.liveTranscript}”`
+                      : 'Listening for theater dialogue — clock auto-locks once 4+ words match...'}
+                  </p>
                   {speech.speechError && (
                     <p className="text-xs text-[#fd533b]">{speech.speechError}</p>
                   )}
                 </div>
               )}
+
+              {/* Live Rolling Script Teleprompter */}
+              <div className="bt-card-dark space-y-1.5 p-3">
+                <div className="flex items-center justify-between px-1 text-xs text-[#8c9298]">
+                  <span>Live Script Feed</span>
+                  <span>Tap line to snap</span>
+                </div>
+                {rollingScriptCues.length === 0 ? (
+                  <p className="px-1 py-2 text-sm text-[#a0a5aa]">
+                    Load a movie or tap Auto-Listen when dialogue begins.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {rollingScriptCues.map((cue) => {
+                      const isActive = cue.index === activeCueIndex;
+                      const isPast = activeCueIndex >= 0 ? cue.index < activeCueIndex : cue.endMs < clockMs;
+                      const cueHasFlag = flaggedEvents.some((ev) => ev.cueIndex === cue.index);
+                      return (
+                        <button
+                          key={`${cue.id}-${cue.index}`}
+                          type="button"
+                          onClick={() => {
+                            void sharedAudioEngine.ensureInitialized(audioSettings.keepAliveEnabled);
+                            updateClockAbsolute(cue.startMs);
+                            setHasSyncLock(true);
+                          }}
+                          className={`flex min-h-11 w-full items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                            isActive
+                              ? cueHasFlag
+                                ? 'border-[#fd533b] bg-[#d7361f]/20 text-white'
+                                : 'border-[#4789f0] bg-[#4789f0]/15 text-white'
+                              : isPast
+                                ? 'border-white/[0.03] bg-black/20 text-white/50 hover:text-white/80'
+                                : 'border-white/[0.06] bg-white/[0.03] text-white/85 hover:border-[#4789f0]/40'
+                          }`}
+                        >
+                          <span className="tabular-clock shrink-0 pt-0.5 font-mono text-xs font-semibold text-[#60a5fa]">
+                            {formatClockMs(cue.startMs, false)}
+                          </span>
+                          <span className="min-w-0 flex-1 text-sm leading-snug">
+                            {censorDisplayText(cue.text, filterWords, revealWords)}
+                          </span>
+                          {isActive && (
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
+                                cueHasFlag ? 'bt-alert-btn' : 'bg-[#4789f0]/25 text-[#60a5fa]'
+                              }`}
+                            >
+                              {cueHasFlag ? 'MASK' : 'NOW'}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {/* Quick Preview of Next 2 Upcoming Flagged Events */}
               {upcomingEvents.length > 0 && (

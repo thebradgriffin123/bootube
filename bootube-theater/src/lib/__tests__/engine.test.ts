@@ -43,6 +43,15 @@ describe('SRT parser and word-level timing interpolation', () => {
     expect(events).toHaveLength(1);
     expect(events[0].words).toEqual(['shit', 'damn']);
   });
+
+  it('masks the entire cue window in whole-sentence mode even if the word is at the end', () => {
+    const cue = parseSrt(`1\n00:00:10,000 --> 00:00:16,500\nLook at the readout before we open, oh shit`)[0];
+    const events = computeFlaggedEvents([cue], ['shit'], 150, 200, 'sentence');
+    expect(events).toHaveLength(1);
+    expect(events[0].windowStartMs).toBe(9850);
+    expect(events[0].windowEndMs).toBe(16700);
+    expect(events[0].words).toEqual(['shit']);
+  });
 });
 
 describe('Profanity word-boundary matching & display redaction', () => {

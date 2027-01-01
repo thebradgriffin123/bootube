@@ -1,4 +1,4 @@
-import type { FlaggedEvent, SrtCue } from '../types/theater';
+import type { FlaggedEvent, MaskScope, SrtCue } from '../types/theater';
 import { findProfanityMatches } from './profanity';
 
 const TIMESTAMP_LINE_RE =
@@ -85,6 +85,7 @@ export function computeFlaggedEvents(
   filterWords: string[],
   prePadMs = 150,
   postPadMs = 150,
+  maskScope: MaskScope = 'word',
 ): FlaggedEvent[] {
   if (cues.length === 0 || filterWords.length === 0) return [];
 
@@ -95,6 +96,28 @@ export function computeFlaggedEvents(
   for (const cue of cues) {
     const matches = findProfanityMatches(cue.text, filterWords);
     if (matches.length === 0) continue;
+
+    if (maskScope === 'sentence') {
+      const words: string[] = [];
+      for (const m of matches) {
+        const lower = m.word.toLowerCase();
+        if (!words.includes(lower)) words.push(lower);
+      }
+      rawWindows.push({
+        id: `${cue.id}-${cue.index}-sentence`,
+        cueId: cue.id,
+        cueIndex: cue.index,
+        cueStartMs: cue.startMs,
+        cueEndMs: cue.endMs,
+        cueText: cue.text,
+        words,
+        wordStartMs: cue.startMs,
+        wordEndMs: cue.endMs,
+        windowStartMs: Math.max(0, cue.startMs - safePrePad),
+        windowEndMs: cue.endMs + safePostPad,
+      });
+      continue;
+    }
 
     const cueDuration = Math.max(250, cue.endMs - cue.startMs);
     const totalChars = Math.max(1, cue.text.length);

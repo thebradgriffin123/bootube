@@ -1,4 +1,5 @@
 export type MaskingMode = 'comfort' | 'warm' | 'duck';
+export type MaskScope = 'word' | 'sentence';
 
 export interface SrtCue {
   id: number;
@@ -48,6 +49,7 @@ export interface SyncMatchResult {
 
 export interface AudioSettings {
   mode: MaskingMode;
+  maskScope: MaskScope;
   btLatencyMs: number;
   prePadMs: number;
   postPadMs: number;
@@ -56,4 +58,6 @@ export interface AudioSettings {
   minAmbientVolume: number;
   maxAmbientVolume: number;
   keepAliveEnabled: boolean;
+  passthroughEnabled: boolean;
+  passthroughVolume: number;
 }

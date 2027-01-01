@@ -13,6 +13,8 @@ export interface EngineStatusSnapshot {
   contextState: AudioContextState | 'uninitialized';
   keepAliveActive: boolean;
   maskingActive: boolean;
+  passthroughActive: boolean;
+  passthroughMuted: boolean;
   activeEvent: FlaggedEvent | null;
   activeOutputGain: number;
 }
@@ -74,6 +76,11 @@ export class TheaterAudioEngine {
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private passthroughHighpass: BiquadFilterNode | null = null;
+  private passthroughGain: GainNode | null = null;
+  private activeMicDeviceId: string | undefined = undefined;
+  private passthroughEnabledState = false;
+  private passthroughDesiredVolume = 0.9;
   private timeDomainBuf: Float32Array<ArrayBuffer> | null = null;
   private smoothedDbFs = -50;
   private ambientError: string | null = null;
@@ -137,11 +144,25 @@ export class TheaterAudioEngine {
     comp.attack.setValueAtTime(0.003, ctx.currentTime);
     comp.release.setValueAtTime(0.08, ctx.currentTime);
 
+    const ptHp = ctx.createBiquadFilter();
+    ptHp.type = 'highpass';
+    ptHp.frequency.setValueAtTime(120, ctx.currentTime);
+
+    const ptLp = ctx.createBiquadFilter();
+    ptLp.type = 'lowpass';
+    ptLp.frequency.setValueAtTime(6800, ctx.currentTime);
+
+    const ptGain = ctx.createGain();
+    ptGain.gain.setValueAtTime(0, ctx.currentTime);
+
     src.connect(hp);
     hp.connect(lp);
     lp.connect(peak);
     peak.connect(env);
     env.connect(comp);
+    ptHp.connect(ptLp);
+    ptLp.connect(ptGain);
+    ptGain.connect(comp);
     comp.connect(ctx.destination);
 
     src.start(ctx.currentTime);
@@ -151,6 +172,8 @@ export class TheaterAudioEngine {
     this.lowpass = lp;
     this.presencePeak = peak;
     this.envelopeGain = env;
+    this.passthroughHighpass = ptHp;
+    this.passthroughGain = ptGain;
 
     this.applyFilterMode(this.currentMode);
   }
@@ -223,6 +246,17 @@ export class TheaterAudioEngine {
     // 50ms fade-out
     g.linearRampToValueAtTime(0, fadeOutEnd);
 
+    if (this.passthroughGain && this.passthroughEnabledState) {
+      const pt = this.passthroughGain.gain;
+      const restoreVol = Math.max(0, Math.min(1.5, settings.passthroughVolume));
+      pt.cancelScheduledValues(t0);
+      pt.setValueAtTime(pt.value, t0);
+      // Cut phone-mic passthrough cleanly during burst, then restore
+      pt.linearRampToValueAtTime(0, t0 + 0.035);
+      pt.setValueAtTime(0, holdEnd);
+      pt.linearRampToValueAtTime(restoreVol, fadeOutEnd);
+    }
+
     this.isMaskActive = true;
   }
 
@@ -269,6 +303,7 @@ export class TheaterAudioEngine {
     const shouldMask = inManualBurst || matchingEvent !== null;
     const targetGain = shouldMask && settings.mode !== 'duck' ? this.resolveTargetGain(settings) : 0;
     this.lastComputedGain = targetGain;
+    this.passthroughDesiredVolume = Math.max(0, Math.min(1.5, settings.passthroughVolume));
 
     if (!inManualBurst && this.ctx && this.envelopeGain) {
       const nowAudio = this.ctx.currentTime;
@@ -287,24 +322,55 @@ export class TheaterAudioEngine {
         g.setValueAtTime(g.value, t0);
         // 40ms smooth fade-in
         g.linearRampToValueAtTime(targetGain, t0 + 0.04);
+
+        if (this.passthroughGain && this.passthroughEnabledState) {
+          const pt = this.passthroughGain.gain;
+          pt.cancelScheduledValues(t0);
+          pt.setValueAtTime(pt.value, t0);
+          pt.linearRampToValueAtTime(0, t0 + 0.035);
+        }
       } else if (shouldMask && this.isMaskActive) {
         // Gentle tracking if ambient volume changes while holding a burst
         g.setTargetAtTime(targetGain, nowAudio, 0.05);
+        if (this.passthroughGain && this.passthroughEnabledState && this.passthroughGain.gain.value > 0.001) {
+          this.passthroughGain.gain.setTargetAtTime(0, nowAudio, 0.015);
+        }
       } else if (!shouldMask && this.isMaskActive) {
         g.cancelScheduledValues(nowAudio);
         g.setValueAtTime(g.value, nowAudio);
         // 50ms smooth fade-out
         g.linearRampToValueAtTime(0, nowAudio + 0.05);
+
+        if (this.passthroughGain) {
+          const pt = this.passthroughGain.gain;
+          const restoreVol = this.passthroughEnabledState ? this.passthroughDesiredVolume : 0;
+          pt.cancelScheduledValues(nowAudio);
+          pt.setValueAtTime(pt.value, nowAudio);
+          pt.linearRampToValueAtTime(restoreVol, nowAudio + 0.05);
+        }
+      } else if (!shouldMask && this.passthroughGain) {
+        const desiredPt = this.passthroughEnabledState ? this.passthroughDesiredVolume : 0;
+        if (Math.abs(this.passthroughGain.gain.value - desiredPt) > 0.015) {
+          this.passthroughGain.gain.setTargetAtTime(desiredPt, nowAudio, 0.03);
+        }
       }
     }
 
     this.isMaskActive = shouldMask;
+
+    const passthroughActive =
+      this.ctx !== null &&
+      this.micSource !== null &&
+      this.passthroughEnabledState &&
+      this.ambientError === null;
 
     return {
       initialized: this.ctx !== null,
       contextState: this.ctx ? this.ctx.state : 'uninitialized',
       keepAliveActive: this.ctx !== null && this.ctx.state === 'running' && settings.keepAliveEnabled,
       maskingActive: this.isMaskActive,
+      passthroughActive,
+      passthroughMuted: passthroughActive && this.isMaskActive,
       activeEvent: this.activeEvent,
       activeOutputGain: targetGain,
     };
@@ -318,13 +384,64 @@ export class TheaterAudioEngine {
       this.envelopeGain.gain.cancelScheduledValues(now);
       this.envelopeGain.gain.setValueAtTime(this.envelopeGain.gain.value, now);
       this.envelopeGain.gain.linearRampToValueAtTime(0, now + 0.05);
+      if (this.passthroughGain) {
+        const restoreVol = this.passthroughEnabledState ? this.passthroughDesiredVolume : 0;
+        this.passthroughGain.gain.cancelScheduledValues(now);
+        this.passthroughGain.gain.setValueAtTime(this.passthroughGain.gain.value, now);
+        this.passthroughGain.gain.linearRampToValueAtTime(restoreVol, now + 0.05);
+      }
     }
     this.isMaskActive = false;
+  }
+
+  public async configureMicPipeline(options: {
+    deviceId?: string;
+    ambientScaling: boolean;
+    passthroughEnabled: boolean;
+    passthroughVolume: number;
+  }): Promise<void> {
+    this.passthroughEnabledState = options.passthroughEnabled;
+    this.passthroughDesiredVolume = Math.max(0, Math.min(1.5, options.passthroughVolume));
+
+    const needsMic = options.ambientScaling || options.passthroughEnabled;
+    if (!needsMic) {
+      if (this.ctx && this.passthroughGain) {
+        this.passthroughGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+      }
+      this.stopAmbientMonitor();
+      return;
+    }
+
+    const deviceChanged = this.activeMicDeviceId !== options.deviceId;
+    if (!this.micStream || deviceChanged) {
+      await this.startAmbientMonitor(options.deviceId);
+    }
+
+    if (this.micSource && this.ctx && this.passthroughHighpass && this.passthroughGain) {
+      if (options.passthroughEnabled) {
+        try {
+          this.micSource.disconnect(this.passthroughHighpass);
+        } catch {
+          // Not previously connected
+        }
+        this.micSource.connect(this.passthroughHighpass);
+        const target = this.isMaskActive ? 0 : this.passthroughDesiredVolume;
+        this.passthroughGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
+      } else {
+        this.passthroughGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+        try {
+          this.micSource.disconnect(this.passthroughHighpass);
+        } catch {
+          // Not connected
+        }
+      }
+    }
   }
 
   public async startAmbientMonitor(deviceId?: string): Promise<void> {
     this.stopAmbientMonitor();
     this.ambientError = null;
+    this.activeMicDeviceId = deviceId;
 
     if (!navigator.mediaDevices?.getUserMedia) {
       this.ambientError = 'Microphone capture requires HTTPS or localhost.';
@@ -348,8 +465,15 @@ export class TheaterAudioEngine {
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.8;
 
-      // Connect ONLY to analyser (never destination, keeping earbuds feedback-free)
       micSrc.connect(analyser);
+      if (this.passthroughEnabledState && this.passthroughHighpass && this.passthroughGain) {
+        micSrc.connect(this.passthroughHighpass);
+        this.passthroughGain.gain.setTargetAtTime(
+          this.isMaskActive ? 0 : this.passthroughDesiredVolume,
+          ctx.currentTime,
+          0.03,
+        );
+      }
 
       this.micStream = stream;
       this.micSource = micSrc;
@@ -369,6 +493,9 @@ export class TheaterAudioEngine {
       }
       this.micSource = null;
     }
+    if (this.passthroughGain && this.ctx) {
+      this.passthroughGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    }
     if (this.analyser) {
       this.analyser = null;
     }
@@ -377,6 +504,7 @@ export class TheaterAudioEngine {
       this.micStream = null;
     }
     this.timeDomainBuf = null;
+    this.activeMicDeviceId = undefined;
   }
 
   public sampleAmbientMetrics(settings: AudioSettings): AmbientMetrics {
@@ -413,11 +541,19 @@ export class TheaterAudioEngine {
   }
 
   public getDebugSnapshot(settings: AudioSettings): EngineStatusSnapshot {
+    const passthroughActive =
+      this.ctx !== null &&
+      this.micSource !== null &&
+      this.passthroughEnabledState &&
+      this.ambientError === null;
+
     return {
       initialized: this.ctx !== null,
       contextState: this.ctx ? this.ctx.state : 'uninitialized',
       keepAliveActive: this.ctx !== null && this.ctx.state === 'running' && settings.keepAliveEnabled,
       maskingActive: this.isMaskActive,
+      passthroughActive,
+      passthroughMuted: passthroughActive && this.isMaskActive,
       activeEvent: this.activeEvent,
       activeOutputGain: this.lastComputedGain,
     };

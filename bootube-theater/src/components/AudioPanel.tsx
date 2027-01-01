@@ -85,6 +85,8 @@ export function AudioPanel({
   const maxVolId = useId();
   const micSelectId = useId();
   const ambientSwitchId = useId();
+  const passthroughSwitchId = useId();
+  const passthroughVolId = useId();
   const keepAliveSwitchId = useId();
   const oledSwitchId = useId();
 
@@ -289,6 +291,61 @@ export function AudioPanel({
             </div>
           )}
         </div>
+
+        {/* Toggleable Play-Through-Phone ANC Passthrough */}
+        <div className="bt-card-dark space-y-3 p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Headphones className="h-4 w-4 text-[#1ce783]" aria-hidden="true" />
+              <div>
+                <label htmlFor={passthroughSwitchId} className="block text-sm font-medium text-white">
+                  Play Thru Phone (ANC Mode)
+                </label>
+                <span className="text-xs text-[#8c9298]">
+                  Pipe room audio in Quiet ANC; cuts to 0% on profanity
+                </span>
+              </div>
+            </div>
+            <label className="bt-switch bt-switch-neutral">
+              <input
+                id={passthroughSwitchId}
+                type="checkbox"
+                checked={settings.passthroughEnabled}
+                onChange={(e) => onChangeSettings({ passthroughEnabled: e.target.checked })}
+              />
+              <span className="bt-switch-track">
+                <span className="bt-switch-thumb" />
+              </span>
+            </label>
+          </div>
+
+          {settings.passthroughEnabled && (
+            <div className="space-y-2 border-t border-white/10 pt-2.5">
+              <div className="flex justify-between text-xs text-[#a0a5aa]">
+                <label htmlFor={passthroughVolId}>Room Passthrough Gain</label>
+                <span className="tabular-clock font-semibold text-[#1ce783]">
+                  {Math.round(settings.passthroughVolume * 100)}%
+                </span>
+              </div>
+              <input
+                id={passthroughVolId}
+                type="range"
+                min={20}
+                max={150}
+                step={5}
+                value={Math.round(settings.passthroughVolume * 100)}
+                onChange={(e) => onChangeSettings({ passthroughVolume: Number(e.target.value) / 100 })}
+                className="bt-range"
+              />
+              <p className="text-xs text-[#8c9298]">
+                Wear earbuds in Quiet (ANC) mode — normal dialogue passes through cleanly and cuts out during flagged cues.
+              </p>
+              {ambientMetrics.error && (
+                <p className="text-xs text-[#fd533b]">{ambientMetrics.error}</p>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Captions + Hardware, Mic & Theater Display (Secondary Column) */}
@@ -329,6 +386,42 @@ export function AudioPanel({
               {filterWordCount}
             </span>
           </button>
+
+          {/* Mask Scope Selector: Whole Sentence vs Exact Word */}
+          <div className="bt-card-dark space-y-2 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-white">Masking Timing Scope</span>
+              <span className="text-xs text-[#60a5fa]">
+                {settings.maskScope === 'sentence' ? 'Full Line Buffer' : 'Tight Word'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Masking Timing Scope">
+              <button
+                type="button"
+                aria-pressed={settings.maskScope === 'sentence'}
+                onClick={() => onChangeSettings({ maskScope: 'sentence' })}
+                className={`min-h-10 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                  settings.maskScope === 'sentence'
+                    ? 'border-[#4789f0] bg-[#4789f0]/20 text-white'
+                    : 'border-white/10 bg-white/5 text-[#a0a5aa]'
+                }`}
+              >
+                Whole Sentence (Safe)
+              </button>
+              <button
+                type="button"
+                aria-pressed={settings.maskScope === 'word'}
+                onClick={() => onChangeSettings({ maskScope: 'word' })}
+                className={`min-h-10 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                  settings.maskScope === 'word'
+                    ? 'border-[#4789f0] bg-[#4789f0]/20 text-white'
+                    : 'border-white/10 bg-white/5 text-[#a0a5aa]'
+                }`}
+              >
+                Exact Word (Tight)
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"
