@@ -393,11 +393,11 @@ export default function App() {
       </header>
 
       {/* Main Mobile-First Responsive Shell */}
-      <main className="bt-shell bt-main-container bt-shell-padding pt-3 sm:pt-4">
+      <main className="bt-shell bt-main-container bt-shell-padding pt-2.5 sm:pt-3.5">
         {activeTab === 'sync' && (
           <div className="bt-sync-grid">
             {/* Official BooTube Domain / Script Row */}
-            <section className="bt-card bt-span-full flex items-center gap-3.5 p-3.5 sm:px-4">
+            <section className="bt-card bt-span-full flex items-center gap-3 p-3 sm:px-4 sm:py-3.5">
               <div className="bt-domain-icon flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
                 <Film className="h-6 w-6 text-[#60a5fa]" aria-hidden="true" />
               </div>
@@ -424,7 +424,7 @@ export default function App() {
             {/* Hero Synced Clock + Mask State + Touch Controls */}
             <section
               aria-label="Theater Playback Clock and Mask Controls"
-              className={`bt-sync-card min-w-0 rounded-2xl border p-4 transition-colors sm:p-5 ${
+              className={`bt-sync-card min-w-0 rounded-2xl border p-3 transition-colors sm:p-4 ${
                 engineStatus.maskingActive
                   ? 'border-[#fd533b] bg-[#d7361f]/15 shadow-[0_0_24px_rgba(253,83,59,0.2)]'
                   : 'bt-card'
@@ -553,7 +553,7 @@ export default function App() {
             </section>
 
             {/* BooTube Censor Stream HUD */}
-            <section aria-label="Censor Stream and Dialogue Lock" className="bt-card min-w-0 space-y-3 p-4 sm:p-5">
+            <section aria-label="Censor Stream and Dialogue Lock" className="bt-card min-w-0 space-y-2.5 p-3 sm:space-y-3 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-semibold text-white">
                   <AudioWaveform className={`h-4 w-4 ${speech.isListening ? 'text-[#4789f0] animate-pulse' : 'text-[#8c9298]'}`} aria-hidden="true" />

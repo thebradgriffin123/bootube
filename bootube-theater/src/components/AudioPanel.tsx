@@ -79,7 +79,7 @@ export function AudioPanel({
   return (
     <div className="bt-audio-grid">
       {/* Masking Profile + Test Burst + Latency (Primary Column) */}
-      <section aria-label="Pink Noise Masking Engine" className="bt-card min-w-0 space-y-4 p-4 sm:p-5">
+      <section aria-label="Pink Noise Masking Engine" className="bt-card min-w-0 space-y-3.5 p-3 sm:space-y-4 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Waves className="h-5 w-5 text-[#4789f0]" aria-hidden="true" />
@@ -277,8 +277,8 @@ export function AudioPanel({
       </section>
 
       {/* Captions + Hardware, Mic & Theater Display (Secondary Column) */}
-      <div className="min-w-0 space-y-4">
-        <section aria-label="Movie Script and Filter" className="bt-card space-y-3 p-4 sm:p-5">
+      <div className="min-w-0 space-y-3 sm:space-y-4">
+        <section aria-label="Movie Script and Filter" className="bt-card space-y-3 p-3 sm:p-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-white">Captions &amp; Word Filter</h2>
             <span className="text-xs text-[#a0a5aa]">Local &amp; Offline</span>
@@ -316,7 +316,7 @@ export function AudioPanel({
           </button>
         </section>
 
-        <section aria-label="Hardware and Theater Display" className="bt-card space-y-3.5 p-4 sm:p-5">
+        <section aria-label="Hardware and Theater Display" className="bt-card space-y-3 p-3 sm:space-y-3.5 sm:p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Headphones className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />

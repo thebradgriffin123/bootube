@@ -22,10 +22,24 @@ export default defineConfig({
         'icon-maskable-512.png',
       ],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,json,woff2}'],
+        navigateFallback: undefined,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'bootube-theater-pages',
+              networkTimeoutSeconds: 2,
+              expiration: {
+                maxEntries: 5,
+              },
+            },
+          },
+        ],
       },
       manifest: {
         id: '/',

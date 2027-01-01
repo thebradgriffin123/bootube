@@ -58,7 +58,7 @@ export function TimelinePanel({
   return (
     <div className="space-y-3.5">
       {/* Quick Loader Row + Phrase Snap */}
-      <section className="bt-card p-3.5 sm:p-4">
+      <section className="bt-card p-3 sm:p-4">
         <div className="bt-timeline-top">
           <div className="grid grid-cols-3 gap-2">
             <button
@@ -120,7 +120,7 @@ export function TimelinePanel({
       </section>
 
       {/* Flagged Timeline / Full Script Explorer */}
-      <section aria-label="Cue and Flagged Mask Timeline" className="bt-card p-3.5 sm:p-4">
+      <section aria-label="Cue and Flagged Mask Timeline" className="bt-card p-3 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-black/35 p-1" role="tablist" aria-label="Timeline Views">
             <button
