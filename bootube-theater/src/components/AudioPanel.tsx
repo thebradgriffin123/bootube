@@ -1,10 +1,13 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   Activity,
   Bluetooth,
+  Check,
+  Database,
   FileUp,
   Film,
   Headphones,
+  KeyRound,
   ListFilter,
   Mic,
   Moon,
@@ -16,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { AudioSettings, MaskingMode, MicDeviceOption } from '../types/theater';
 import type { AmbientMetrics, EngineStatusSnapshot } from '../lib/audioEngine';
+import type { StoredDbKeys, SubtitleProvider } from '../lib/subtitleDatabase';
 
 interface AudioPanelProps {
   settings: AudioSettings;
@@ -36,6 +40,8 @@ interface AudioPanelProps {
   onOpenFilterModal: () => void;
   onTriggerUploadSrt: () => void;
   onLoadDemoScene: () => void;
+  dbKeys: StoredDbKeys;
+  onSaveDbKeys: (next: StoredDbKeys) => void;
 }
 
 const MODE_OPTIONS: { id: MaskingMode; label: string; spec: string }[] = [
@@ -63,7 +69,16 @@ export function AudioPanel({
   onOpenFilterModal,
   onTriggerUploadSrt,
   onLoadDemoScene,
+  dbKeys,
+  onSaveDbKeys,
 }: AudioPanelProps) {
+  const [showKeyForm, setShowKeyForm] = useState(false);
+  const [providerDraft, setProviderDraft] = useState<SubtitleProvider>(
+    dbKeys.preferredProvider === 'opensubtitles' ? 'opensubtitles' : 'subdl',
+  );
+  const [keyDraft, setKeyDraft] = useState('');
+  const dbKeyInputId = useId();
+  const hasSavedKey = Boolean(dbKeys.subdlKey.trim() || dbKeys.openSubtitlesKey.trim());
   const latencyId = useId();
   const manualVolId = useId();
   const minVolId = useId();
@@ -314,6 +329,100 @@ export function AudioPanel({
               {filterWordCount}
             </span>
           </button>
+
+          <button
+            type="button"
+            aria-expanded={showKeyForm}
+            onClick={() => setShowKeyForm((v) => !v)}
+            className="flex min-h-12 w-full items-center justify-between rounded-xl border border-white/10 bg-black/25 px-4 text-left hover:bg-white/5"
+          >
+            <span className="flex items-center gap-2.5 text-sm font-medium text-white">
+              <Database className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
+              <span>Movie Database API Key</span>
+            </span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              hasSavedKey ? 'bg-[#1ce783]/15 text-[#1ce783]' : 'bg-white/10 text-[#a0a5aa]'
+            }`}>
+              {hasSavedKey ? 'Device Saved' : 'Configure'}
+            </span>
+          </button>
+
+          {showKeyForm && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const cleaned = keyDraft.trim();
+                if (!cleaned) return;
+                onSaveDbKeys({
+                  preferredProvider: providerDraft,
+                  subdlKey: providerDraft === 'subdl' ? cleaned : dbKeys.subdlKey,
+                  openSubtitlesKey: providerDraft === 'opensubtitles' ? cleaned : dbKeys.openSubtitlesKey,
+                });
+                setKeyDraft('');
+                setShowKeyForm(false);
+              }}
+              className="bt-card-dark space-y-2.5 p-3"
+            >
+              <p className="text-xs text-[#a0a5aa]">
+                Free personal key: <span className="font-semibold text-[#60a5fa]">SubDL</span> (subdl.com/panel/api — recommended, 50/day free) or <span className="font-semibold text-white">OpenSubtitles</span>.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(['subdl', 'opensubtitles'] as const).map((prov) => (
+                  <button
+                    key={prov}
+                    type="button"
+                    aria-pressed={providerDraft === prov}
+                    onClick={() => setProviderDraft(prov)}
+                    className={`min-h-9 rounded-lg border px-2.5 text-xs font-semibold ${
+                      providerDraft === prov
+                        ? 'border-[#4789f0] bg-[#4789f0]/20 text-white'
+                        : 'border-white/10 bg-white/5 text-[#a0a5aa]'
+                    }`}
+                  >
+                    {prov === 'subdl' ? 'SubDL (Recommended)' : 'OpenSubtitles'}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <label htmlFor={dbKeyInputId} className="sr-only">
+                  Subtitle API Key
+                </label>
+                <div className="relative flex-1">
+                  <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8c9298]" aria-hidden="true" />
+                  <input
+                    id={dbKeyInputId}
+                    type="text"
+                    value={keyDraft}
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    onChange={(e) => setKeyDraft(e.target.value)}
+                    placeholder="Paste API key..."
+                    className="min-h-10 w-full rounded-xl border border-white/15 bg-black/45 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-[#8c9298]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="bt-primary-btn inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-semibold"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Save</span>
+                </button>
+                {hasSavedKey && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveDbKeys({ preferredProvider: 'auto', subdlKey: '', openSubtitlesKey: '' });
+                      setKeyDraft('');
+                    }}
+                    className="inline-flex min-h-10 shrink-0 items-center rounded-xl border border-[#fd533b]/35 bg-[#d7361f]/15 px-3 text-xs font-semibold text-[#fca5a5]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
         </section>
 
         <section aria-label="Hardware and Theater Display" className="bt-card space-y-3 p-3 sm:space-y-3.5 sm:p-4">

@@ -35,7 +35,7 @@ const nextConfig: NextConfig = {
           destination: "/theater-pwa/index.html",
         },
         {
-          source: "/:path((?!theater-pwa(?:/|$)).+)",
+          source: "/:path((?!(?:theater-pwa|api)(?:/|$)).+)",
           has: [{ type: "host", value: "theater\\.bootube\\.app(?::\\d+)?" }],
           destination: "/theater-pwa/:path",
         },

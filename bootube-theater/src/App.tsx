@@ -27,6 +27,8 @@ import { useSpeechSync } from './hooks/useSpeechSync';
 import { AudioPanel } from './components/AudioPanel';
 import { TimelinePanel } from './components/TimelinePanel';
 import { FilterModal } from './components/FilterModal';
+import { MovieSearchBar } from './components/MovieSearchBar';
+import { loadStoredDbKeys, saveStoredDbKeys, type StoredDbKeys } from './lib/subtitleDatabase';
 
 const SETTINGS_STORAGE_KEY = 'bootube-theater-audio-settings-v1';
 const OLED_STORAGE_KEY = 'bootube-theater-oled-mode-v1';
@@ -81,6 +83,7 @@ export default function App() {
   });
   const [revealWords, setRevealWords] = useState<boolean>(false);
   const [filterModalOpen, setFilterModalOpen] = useState<boolean>(false);
+  const [dbKeys, setDbKeys] = useState<StoredDbKeys>(() => loadStoredDbKeys());
   const [activeTab, setActiveTab] = useState<MobileTab>('sync');
   const [statusAnnouncement, setStatusAnnouncement] = useState<string>('');
 
@@ -265,44 +268,49 @@ export default function App() {
     updateClockAbsolute(clockMsRef.current + deltaMs);
   };
 
+  const handleSaveDbKeys = useCallback((next: StoredDbKeys) => {
+    setDbKeys(next);
+    saveStoredDbKeys(next);
+  }, []);
+
   const triggerUploadSrt = () => {
     fileInputRef.current?.click();
   };
 
-  const handleLoadSrtFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
+  const applyLoadedScript = useCallback(
+    (text: string, title: string, label: string): boolean => {
       const parsed = parseSrt(text);
       if (parsed.length === 0) {
-        setStatusAnnouncement('Could not parse any valid subtitle cues from that file.');
-        return;
+        setStatusAnnouncement(`Could not parse any valid subtitle cues from ${label}.`);
+        return false;
       }
       setSrtRaw(text);
-      setMovieTitle(file.name.replace(/\.srt$/i, ''));
+      setMovieTitle(title);
       updateClockAbsolute(0);
       setHasSyncLock(false);
       isPlayingRef.current = false;
       setIsPlaying(false);
       sharedAudioEngine.forceSilence();
       setActiveTab('sync');
-      setStatusAnnouncement(`Loaded ${parsed.length} captions from ${file.name}.`);
+      setStatusAnnouncement(`Loaded ${parsed.length} captions for ${title}.`);
+      return true;
+    },
+    [updateClockAbsolute],
+  );
+
+  const handleLoadSrtFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      applyLoadedScript(text, file.name.replace(/\.srt$/i, ''), file.name);
     } finally {
       e.target.value = '';
     }
   };
 
   const handleLoadDemoScene = () => {
-    setSrtRaw(DEMO_SCENE_SRT);
-    setMovieTitle(DEMO_SCENE_TITLE);
-    updateClockAbsolute(0);
-    setHasSyncLock(false);
-    isPlayingRef.current = false;
-    setIsPlaying(false);
-    sharedAudioEngine.forceSilence();
-    setActiveTab('sync');
-    setStatusAnnouncement('Loaded Demo Scene preset.');
+    applyLoadedScript(DEMO_SCENE_SRT, DEMO_SCENE_TITLE, 'Demo Scene preset');
   };
 
   const activeCueIndex = useMemo(() => {
@@ -390,6 +398,18 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {/* Sticky Movie Database Search + Quick Select Dropdown */}
+        <MovieSearchBar
+          currentTitle={movieTitle}
+          dbKeys={dbKeys}
+          onSaveDbKeys={handleSaveDbKeys}
+          onSelectLoadedSrt={(srtText, loadedTitle, sourceLabel) => {
+            applyLoadedScript(srtText, loadedTitle, sourceLabel);
+          }}
+          onSelectDemoScene={handleLoadDemoScene}
+          onTriggerUploadSrt={triggerUploadSrt}
+        />
       </header>
 
       {/* Main Mobile-First Responsive Shell */}
@@ -706,6 +726,8 @@ export default function App() {
             onOpenFilterModal={() => setFilterModalOpen(true)}
             onTriggerUploadSrt={triggerUploadSrt}
             onLoadDemoScene={handleLoadDemoScene}
+            dbKeys={dbKeys}
+            onSaveDbKeys={handleSaveDbKeys}
           />
         )}
       </main>
