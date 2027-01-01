@@ -91,7 +91,7 @@ export function AudioPanel({
           <button
             type="button"
             onClick={onTestBurst}
-            className="bt-primary-btn inline-flex min-h-[46px] items-center gap-2 rounded-full px-4 text-sm font-semibold"
+            className="bt-primary-btn inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold"
           >
             <Volume2 className="h-4 w-4" aria-hidden="true" />
             <span>Test Burst (1s)</span>
@@ -108,7 +108,7 @@ export function AudioPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChangeSettings({ mode: opt.id })}
-                className={`flex min-h-[54px] w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${
+                className={`flex min-h-13 w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${
                   active
                     ? 'border-[#4789f0] bg-[#4789f0]/15 text-white'
                     : 'border-white/[0.06] bg-black/25 text-[#d1d5db] hover:bg-white/5'
@@ -151,17 +151,17 @@ export function AudioPanel({
             className="bt-range"
           />
           <div className="mt-0.5 flex justify-between text-xs text-[#8c9298]">
-            <button type="button" className="min-h-[32px] px-1 hover:text-white" onClick={() => onChangeSettings({ btLatencyMs: 0 })}>
+            <button type="button" className="min-h-8 px-1 hover:text-white" onClick={() => onChangeSettings({ btLatencyMs: 0 })}>
               0ms
             </button>
             <button
               type="button"
-              className={`min-h-[32px] px-1 ${settings.btLatencyMs === 200 ? 'font-semibold text-[#4789f0]' : 'hover:text-white'}`}
+              className={`min-h-8 px-1 ${settings.btLatencyMs === 200 ? 'font-semibold text-[#4789f0]' : 'hover:text-white'}`}
               onClick={() => onChangeSettings({ btLatencyMs: 200 })}
             >
               200ms (Bose QC Ultra)
             </button>
-            <button type="button" className="min-h-[32px] px-1 hover:text-white" onClick={() => onChangeSettings({ btLatencyMs: 500 })}>
+            <button type="button" className="min-h-8 px-1 hover:text-white" onClick={() => onChangeSettings({ btLatencyMs: 500 })}>
               500ms
             </button>
           </div>
@@ -287,7 +287,7 @@ export function AudioPanel({
             <button
               type="button"
               onClick={onTriggerUploadSrt}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
             >
               <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
               <span>Load .SRT</span>
@@ -295,7 +295,7 @@ export function AudioPanel({
             <button
               type="button"
               onClick={onLoadDemoScene}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
             >
               <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
               <span>Demo Scene</span>
@@ -304,7 +304,7 @@ export function AudioPanel({
           <button
             type="button"
             onClick={onOpenFilterModal}
-            className="flex min-h-[50px] w-full items-center justify-between rounded-xl border border-white/10 bg-black/25 px-4 text-left hover:bg-white/5"
+            className="flex min-h-12 w-full items-center justify-between rounded-xl border border-white/10 bg-black/25 px-4 text-left hover:bg-white/5"
           >
             <span className="flex items-center gap-2.5 text-sm font-medium text-white">
               <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
@@ -379,7 +379,7 @@ export function AudioPanel({
             <button
               type="button"
               onClick={onRefreshMics}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium text-white hover:bg-white/10"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium text-white hover:bg-white/10"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${micLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>Scan Mics</span>

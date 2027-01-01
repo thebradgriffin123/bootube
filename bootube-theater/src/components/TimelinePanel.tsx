@@ -64,7 +64,7 @@ export function TimelinePanel({
             <button
               type="button"
               onClick={onTriggerUploadSrt}
-              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
             >
               <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
               <span>Load .SRT</span>
@@ -72,7 +72,7 @@ export function TimelinePanel({
             <button
               type="button"
               onClick={onLoadDemoScene}
-              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
             >
               <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
               <span>Demo Scene</span>
@@ -80,7 +80,7 @@ export function TimelinePanel({
             <button
               type="button"
               onClick={onOpenFilterModal}
-              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
             >
               <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
               <span>Filter ({filterWords.length})</span>
@@ -110,7 +110,7 @@ export function TimelinePanel({
             />
             <button
               type="submit"
-              className="bt-primary-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+              className="bt-primary-btn inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span>Snap</span>
@@ -128,7 +128,7 @@ export function TimelinePanel({
               role="tab"
               aria-selected={viewMode === 'upcoming'}
               onClick={() => setViewMode('upcoming')}
-              className={`min-h-[44px] rounded-lg px-3 text-xs font-semibold transition-all ${
+              className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-all ${
                 viewMode === 'upcoming'
                   ? 'bt-alert-btn'
                   : 'text-[#a0a5aa] hover:text-white'
@@ -141,7 +141,7 @@ export function TimelinePanel({
               role="tab"
               aria-selected={viewMode === 'script'}
               onClick={() => setViewMode('script')}
-              className={`min-h-[44px] rounded-lg px-3 text-xs font-semibold transition-all ${
+              className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-all ${
                 viewMode === 'script'
                   ? 'bt-primary-btn'
                   : 'text-[#a0a5aa] hover:text-white'
@@ -176,7 +176,7 @@ export function TimelinePanel({
                     key={ev.id}
                     type="button"
                     onClick={() => onJumpToMs(Math.max(0, ev.cueStartMs - 1200))}
-                    className={`flex min-h-[60px] w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
+                    className={`flex min-h-15 w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
                       isLiveNow
                         ? 'border-[#fd533b] bg-[#d7361f]/20'
                         : 'border-white/[0.06] bg-black/30 hover:border-[#4789f0]/60'
@@ -243,7 +243,7 @@ export function TimelinePanel({
                     key={`${cue.id}-${cue.index}`}
                     type="button"
                     onClick={() => onJumpToMs(cue.startMs)}
-                    className={`flex min-h-[54px] w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
+                    className={`flex min-h-13 w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
                       isCurrent
                         ? 'border-[#4789f0] bg-[#4789f0]/15'
                         : hasFlag

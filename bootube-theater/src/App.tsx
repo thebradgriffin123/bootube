@@ -331,7 +331,7 @@ export default function App() {
   const isBooActive = isPlaying || speech.isListening || engineStatus.maskingActive;
 
   return (
-    <div className="min-h-[100dvh] text-white">
+    <div className="bt-app-scale min-h-[100dvh] text-white">
       <div aria-live="polite" className="sr-only">
         {statusAnnouncement}
       </div>
@@ -348,27 +348,27 @@ export default function App() {
       {/* Sticky Frosted BooTube Chrome App Bar */}
       <header className="bt-app-bar sticky top-0 z-30">
         <div className="bt-shell flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
             <img
               src={isBooActive ? '/ic_boo_on.svg' : '/ic_boo_off.svg'}
               alt="BooTube Ghost"
-              className="h-5 w-5 shrink-0 sm:h-7 sm:w-7"
+              className="h-5 w-5 shrink-0"
             />
             <img
               src="/logo-bootube-haunted.svg"
               alt="BooTube"
-              className="h-3 w-auto shrink-0 sm:h-4"
+              className="h-3.5 w-auto shrink-0"
             />
-            <span className="shrink-0 rounded-md border border-[#4789f0]/30 bg-gradient-to-r from-[#4789f0]/25 to-[#3aa5c2]/25 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#67e8f9] uppercase sm:px-2 sm:text-[11px]">
+            <span className="shrink-0 rounded-md border border-[#4789f0]/30 bg-gradient-to-r from-[#4789f0]/25 to-[#3aa5c2]/25 px-1.5 py-0.5 text-xs font-bold tracking-wider text-[#67e8f9] uppercase">
               Theater
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={triggerUploadSrt}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2 text-[11px] font-semibold text-white hover:bg-white/10 sm:px-3 sm:text-xs"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
             >
               <FileUp className="h-3.5 w-3.5 text-[#4789f0]" aria-hidden="true" />
               <span>.SRT</span>
@@ -379,7 +379,7 @@ export default function App() {
               aria-pressed={oledBlack}
               onClick={() => setOledBlack((v) => !v)}
               aria-label="Toggle pitch-black OLED theater mode"
-              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[11px] font-semibold transition-colors sm:px-3 sm:text-xs ${
+              className={`inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs font-semibold transition-colors ${
                 oledBlack
                   ? 'border-[#4789f0] bg-[#4789f0]/20 text-[#60a5fa]'
                   : 'border-white/15 bg-white/5 text-white/75 hover:text-white'
@@ -451,7 +451,7 @@ export default function App() {
                     </span>
                   ) : nextFlaggedEvent ? (
                     <div className="bt-card-dark px-3 py-2 text-right">
-                      <span className="block text-[11px] text-[#a0a5aa]">Next mask</span>
+                      <span className="block text-xs text-[#a0a5aa]">Next mask</span>
                       <span className="tabular-clock inline-flex items-center gap-1 font-mono text-sm font-bold text-[#60a5fa]">
                         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{formatCountdownMs(countdownToNextMs)}</span>
@@ -470,7 +470,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void handlePlayPause()}
-                  className="bt-primary-btn inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold"
+                  className="bt-primary-btn inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold"
                 >
                   {isPlaying ? (
                     <>
@@ -489,7 +489,7 @@ export default function App() {
                   type="button"
                   aria-pressed={speech.isListening}
                   onClick={() => void handleToggleAutoSync()}
-                  className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-bold transition-colors ${
+                  className={`inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-bold transition-colors ${
                     speech.isListening
                       ? 'bt-alert-btn'
                       : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
@@ -517,7 +517,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => void handleTestBurst()}
-                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#4789f0]/40 bg-[#4789f0]/15 px-3 text-xs font-semibold text-[#60a5fa] hover:bg-[#4789f0]/25"
+                      className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#4789f0]/40 bg-[#4789f0]/15 px-3 text-xs font-semibold text-[#60a5fa] hover:bg-[#4789f0]/25"
                     >
                       <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Test Burst 1s</span>
@@ -529,7 +529,7 @@ export default function App() {
                         setHasSyncLock(false);
                         sharedAudioEngine.forceSilence();
                       }}
-                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 text-xs font-medium text-white/80 hover:text-white"
+                      className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 text-xs font-medium text-white/80 hover:text-white"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>0:00</span>
@@ -543,7 +543,7 @@ export default function App() {
                       key={step.label}
                       type="button"
                       onClick={() => handleNudge(step.deltaMs)}
-                      className="tabular-clock min-h-[48px] rounded-xl border border-white/10 bg-black/30 text-sm font-semibold text-white hover:border-[#4789f0]/60 hover:bg-white/5 active:scale-[0.97]"
+                      className="tabular-clock min-h-12 rounded-xl border border-white/10 bg-black/30 text-sm font-semibold text-white hover:border-[#4789f0]/60 hover:bg-white/5 active:scale-[0.97]"
                     >
                       {step.label}
                     </button>
@@ -585,7 +585,7 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <p className="min-h-[2.75rem] text-sm leading-relaxed text-white">
+                <p className="min-h-11 text-sm leading-relaxed text-white">
                   {currentCue
                     ? censorDisplayText(currentCue.text, filterWords, revealWords)
                     : 'Tap Start Sync, Auto-Listen, or jump to any line in Script & Flags.'}
@@ -623,13 +623,13 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('timeline')}
-                      className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#4789f0]"
+                      className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[#4789f0]"
                     >
                       <span>View all {upcomingEvents.length}</span>
                       <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
-                  {upcomingEvents.slice(0, 6).map((ev, idx) => {
+                  {upcomingEvents.slice(0, 3).map((ev, idx) => {
                     const triggerStartMs = Math.max(0, ev.windowStartMs - audioSettings.btLatencyMs);
                     const msLeft = Math.max(0, triggerStartMs - clockMs);
                     return (
@@ -640,7 +640,7 @@ export default function App() {
                           void sharedAudioEngine.ensureInitialized(audioSettings.keepAliveEnabled);
                           updateClockAbsolute(Math.max(0, ev.cueStartMs - 1200));
                         }}
-                        className={`${idx >= 2 ? 'bt-upcoming-extra' : 'flex'} min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.05] bg-white/[0.04] px-3.5 py-2 text-left hover:border-[#4789f0]/50`}
+                        className={`${idx >= 2 ? 'bt-upcoming-extra' : 'flex'} min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.05] bg-white/[0.04] px-3.5 py-2 text-left hover:border-[#4789f0]/50`}
                       >
                         <span className="min-w-0 truncate text-xs text-white/90">
                           <span className="tabular-clock mr-2 font-mono font-semibold text-[#60a5fa]">
@@ -717,7 +717,7 @@ export default function App() {
             type="button"
             onClick={() => setActiveTab('sync')}
             aria-current={activeTab === 'sync' ? 'page' : undefined}
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition-colors ${
+            className={`flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition-colors ${
               activeTab === 'sync' ? 'text-[#4789f0]' : 'text-[#8c9298] hover:text-white'
             }`}
           >
@@ -729,7 +729,7 @@ export default function App() {
             type="button"
             onClick={() => setActiveTab('timeline')}
             aria-current={activeTab === 'timeline' ? 'page' : undefined}
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition-colors ${
+            className={`flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition-colors ${
               activeTab === 'timeline' ? 'text-[#4789f0]' : 'text-[#8c9298] hover:text-white'
             }`}
           >
@@ -741,7 +741,7 @@ export default function App() {
             type="button"
             onClick={() => setActiveTab('settings')}
             aria-current={activeTab === 'settings' ? 'page' : undefined}
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition-colors ${
+            className={`flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition-colors ${
               activeTab === 'settings' ? 'text-[#4789f0]' : 'text-[#8c9298] hover:text-white'
             }`}
           >
