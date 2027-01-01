@@ -346,20 +346,20 @@ export default function App() {
       />
 
       {/* Sticky Frosted BooTube Chrome App Bar */}
-      <header className="bt-app-bar sticky top-0 z-30 px-3.5 py-2.5 sm:px-4 sm:py-3">
-        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+      <header className="bt-app-bar sticky top-0 z-30">
+        <div className="bt-shell flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <img
               src={isBooActive ? '/ic_boo_on.svg' : '/ic_boo_off.svg'}
               alt="BooTube Ghost"
-              className="h-6 w-6 shrink-0 sm:h-7 sm:w-7"
+              className="h-5 w-5 shrink-0 sm:h-7 sm:w-7"
             />
             <img
               src="/logo-bootube-haunted.svg"
               alt="BooTube"
-              className="h-3.5 w-auto shrink-0 sm:h-4"
+              className="h-3 w-auto shrink-0 sm:h-4"
             />
-            <span className="shrink-0 rounded-md border border-[#4789f0]/30 bg-gradient-to-r from-[#4789f0]/25 to-[#3aa5c2]/25 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#67e8f9] uppercase sm:px-2 sm:text-[11px]">
+            <span className="shrink-0 rounded-md border border-[#4789f0]/30 bg-gradient-to-r from-[#4789f0]/25 to-[#3aa5c2]/25 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#67e8f9] uppercase sm:px-2 sm:text-[11px]">
               Theater
             </span>
           </div>
@@ -368,7 +368,7 @@ export default function App() {
             <button
               type="button"
               onClick={triggerUploadSrt}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 text-[11px] font-semibold text-white hover:bg-white/10 sm:px-3 sm:text-xs"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2 text-[11px] font-semibold text-white hover:bg-white/10 sm:px-3 sm:text-xs"
             >
               <FileUp className="h-3.5 w-3.5 text-[#4789f0]" aria-hidden="true" />
               <span>.SRT</span>
@@ -379,7 +379,7 @@ export default function App() {
               aria-pressed={oledBlack}
               onClick={() => setOledBlack((v) => !v)}
               aria-label="Toggle pitch-black OLED theater mode"
-              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-semibold transition-colors sm:px-3 sm:text-xs ${
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[11px] font-semibold transition-colors sm:px-3 sm:text-xs ${
                 oledBlack
                   ? 'border-[#4789f0] bg-[#4789f0]/20 text-[#60a5fa]'
                   : 'border-white/15 bg-white/5 text-white/75 hover:text-white'
@@ -392,12 +392,12 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Mobile-First Single App Column */}
-      <main className="bt-shell-padding mx-auto w-full max-w-2xl pt-3">
+      {/* Main Mobile-First Responsive Shell */}
+      <main className="bt-shell bt-main-container bt-shell-padding pt-3 sm:pt-4">
         {activeTab === 'sync' && (
-          <div className="space-y-4">
+          <div className="bt-sync-grid">
             {/* Official BooTube Domain / Script Row */}
-            <section className="bt-card flex items-center gap-3.5 p-3.5">
+            <section className="bt-card bt-span-full flex items-center gap-3.5 p-3.5 sm:px-4">
               <div className="bt-domain-icon flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
                 <Film className="h-6 w-6 text-[#60a5fa]" aria-hidden="true" />
               </div>
@@ -424,18 +424,18 @@ export default function App() {
             {/* Hero Synced Clock + Mask State + Touch Controls */}
             <section
               aria-label="Theater Playback Clock and Mask Controls"
-              className={`rounded-2xl border p-4 transition-colors ${
+              className={`bt-sync-card min-w-0 rounded-2xl border p-4 transition-colors sm:p-5 ${
                 engineStatus.maskingActive
                   ? 'border-[#fd533b] bg-[#d7361f]/15 shadow-[0_0_24px_rgba(253,83,59,0.2)]'
                   : 'bt-card'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="text-xs font-medium text-[#a0a5aa]">
+                <div className="min-w-0">
+                  <span className="text-xs font-medium text-[#a0a5aa] sm:text-sm">
                     Synced Theater Clock
                   </span>
-                  <div className="tabular-clock mt-0.5 font-mono text-4xl font-bold tracking-tight text-white sm:text-5xl">
+                  <div className="bt-clock-display tabular-clock mt-0.5 font-mono font-bold tracking-tight text-white">
                     {formatClockMs(clockMs)}
                   </div>
                   <p className="tabular-clock mt-0.5 text-xs text-[#8c9298]">
@@ -537,7 +537,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="bt-nudge-grid">
                   {NUDGE_STEPS.map((step) => (
                     <button
                       key={step.label}
@@ -553,7 +553,7 @@ export default function App() {
             </section>
 
             {/* BooTube Censor Stream HUD */}
-            <section aria-label="Censor Stream and Dialogue Lock" className="bt-card space-y-3 p-4">
+            <section aria-label="Censor Stream and Dialogue Lock" className="bt-card min-w-0 space-y-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-semibold text-white">
                   <AudioWaveform className={`h-4 w-4 ${speech.isListening ? 'text-[#4789f0] animate-pulse' : 'text-[#8c9298]'}`} aria-hidden="true" />
@@ -629,7 +629,7 @@ export default function App() {
                       <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
-                  {upcomingEvents.slice(0, 2).map((ev) => {
+                  {upcomingEvents.slice(0, 6).map((ev, idx) => {
                     const triggerStartMs = Math.max(0, ev.windowStartMs - audioSettings.btLatencyMs);
                     const msLeft = Math.max(0, triggerStartMs - clockMs);
                     return (
@@ -640,7 +640,7 @@ export default function App() {
                           void sharedAudioEngine.ensureInitialized(audioSettings.keepAliveEnabled);
                           updateClockAbsolute(Math.max(0, ev.cueStartMs - 1200));
                         }}
-                        className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.05] bg-white/[0.04] px-3.5 py-2 text-left hover:border-[#4789f0]/50"
+                        className={`${idx >= 2 ? 'bt-upcoming-extra' : 'flex'} min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.05] bg-white/[0.04] px-3.5 py-2 text-left hover:border-[#4789f0]/50`}
                       >
                         <span className="min-w-0 truncate text-xs text-white/90">
                           <span className="tabular-clock mr-2 font-mono font-semibold text-[#60a5fa]">
@@ -712,7 +712,7 @@ export default function App() {
 
       {/* Fixed Bottom Mobile Navigation Bar */}
       <nav className="bt-bottom-nav fixed bottom-0 left-0 right-0 z-30" aria-label="Primary sections">
-        <div className="mx-auto grid max-w-2xl grid-cols-3 gap-1 pt-1.5">
+        <div className="bt-shell grid grid-cols-3 gap-1 pt-1.5">
           <button
             type="button"
             onClick={() => setActiveTab('sync')}

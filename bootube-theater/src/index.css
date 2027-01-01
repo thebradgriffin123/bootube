@@ -63,13 +63,22 @@ li {
   text-wrap: pretty;
 }
 
-/* Frosted BooTube App Bar */
+/* Frosted BooTube App Bar & Responsive Width Shell */
+.bt-shell {
+  inline-size: 100%;
+  max-inline-size: 85rem;
+  margin-inline: auto;
+}
+
 .bt-app-bar {
   background-color: rgba(26, 26, 29, 0.78);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   padding-top: max(0.65rem, env(safe-area-inset-top, 0px));
+  padding-bottom: 0.65rem;
+  padding-left: max(clamp(0.75rem, 2.2dvw, 1.5rem), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(0.75rem, 2.2dvw, 1.5rem), env(safe-area-inset-right, 0px));
 }
 
 .bt-bottom-nav {
@@ -78,14 +87,86 @@ li {
   -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   padding-bottom: max(0.45rem, env(safe-area-inset-bottom, 0px));
-  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+  padding-left: max(clamp(0.5rem, 2dvw, 1.25rem), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(0.5rem, 2dvw, 1.25rem), env(safe-area-inset-right, 0px));
 }
 
 .bt-shell-padding {
   padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
-  padding-left: max(0.875rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.875rem, env(safe-area-inset-right, 0px));
+  padding-left: max(clamp(0.75rem, 2.2dvw, 1.5rem), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(0.75rem, 2.2dvw, 1.5rem), env(safe-area-inset-right, 0px));
+}
+
+.bt-main-container {
+  container: theater-main / inline-size;
+}
+
+.bt-sync-card {
+  container: sync-card / inline-size;
+}
+
+.bt-clock-display {
+  font-size: clamp(1.7rem, 1.05rem + 4.2cqi, 3.25rem);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.bt-sync-grid,
+.bt-audio-grid,
+.bt-cue-grid,
+.bt-timeline-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+}
+
+.bt-nudge-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.bt-upcoming-extra {
+  display: none;
+}
+
+@container sync-card (inline-size >= 38rem) {
+  .bt-nudge-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@container theater-main (inline-size >= 44rem) {
+  .bt-sync-grid {
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .bt-audio-grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .bt-timeline-top {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .bt-cue-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .bt-span-full {
+    grid-column: 1 / -1;
+  }
+
+  .bt-upcoming-extra {
+    display: flex;
+  }
 }
 
 /* BooTube Chrome Store Cards & Buttons */
@@ -263,7 +344,7 @@ dialog.bt-dialog {
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
-  max-width: min(94dvw, 34rem);
+  max-width: min(94dvw, 44rem);
   width: 100%;
   max-height: 86dvh;
   margin: auto;

@@ -77,48 +77,9 @@ export function AudioPanel({
   const ambientNormalizedPct = Math.round(Math.max(0, Math.min(1, (ambientMetrics.dbFs + 60) / 45)) * 100);
 
   return (
-    <div className="space-y-4">
-      {/* Movie Script & Profanity List */}
-      <section aria-label="Movie Script and Filter" className="bt-card space-y-3 p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Captions &amp; Word Filter</h2>
-          <span className="text-xs text-[#a0a5aa]">Local &amp; Offline</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={onTriggerUploadSrt}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
-          >
-            <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
-            <span>Load .SRT</span>
-          </button>
-          <button
-            type="button"
-            onClick={onLoadDemoScene}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
-          >
-            <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
-            <span>Demo Scene</span>
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenFilterModal}
-          className="flex min-h-[50px] w-full items-center justify-between rounded-xl border border-white/10 bg-black/25 px-4 text-left hover:bg-white/5"
-        >
-          <span className="flex items-center gap-2.5 text-sm font-medium text-white">
-            <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
-            <span>Edit Censored Words &amp; Padding</span>
-          </span>
-          <span className="rounded-full bg-[#4789f0]/20 px-2.5 py-0.5 text-xs font-semibold text-[#4789f0]">
-            {filterWordCount}
-          </span>
-        </button>
-      </section>
-
-      {/* Masking Profile + Test Burst + Latency */}
-      <section aria-label="Pink Noise Masking Engine" className="bt-card space-y-4 p-4">
+    <div className="bt-audio-grid">
+      {/* Masking Profile + Test Burst + Latency (Primary Column) */}
+      <section aria-label="Pink Noise Masking Engine" className="bt-card min-w-0 space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Waves className="h-5 w-5 text-[#4789f0]" aria-hidden="true" />
@@ -315,8 +276,47 @@ export function AudioPanel({
         </div>
       </section>
 
-      {/* Hardware, Mic & Theater Display */}
-      <section aria-label="Hardware and Theater Display" className="bt-card space-y-3.5 p-4">
+      {/* Captions + Hardware, Mic & Theater Display (Secondary Column) */}
+      <div className="min-w-0 space-y-4">
+        <section aria-label="Movie Script and Filter" className="bt-card space-y-3 p-4 sm:p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-white">Captions &amp; Word Filter</h2>
+            <span className="text-xs text-[#a0a5aa]">Local &amp; Offline</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onTriggerUploadSrt}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
+            >
+              <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+              <span>Load .SRT</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLoadDemoScene}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
+            >
+              <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
+              <span>Demo Scene</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenFilterModal}
+            className="flex min-h-[50px] w-full items-center justify-between rounded-xl border border-white/10 bg-black/25 px-4 text-left hover:bg-white/5"
+          >
+            <span className="flex items-center gap-2.5 text-sm font-medium text-white">
+              <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+              <span>Edit Censored Words &amp; Padding</span>
+            </span>
+            <span className="rounded-full bg-[#4789f0]/20 px-2.5 py-0.5 text-xs font-semibold text-[#4789f0]">
+              {filterWordCount}
+            </span>
+          </button>
+        </section>
+
+        <section aria-label="Hardware and Theater Display" className="bt-card space-y-3.5 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Headphones className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
@@ -428,7 +428,8 @@ export function AudioPanel({
             {wakeLockActive ? 'Keeping screen awake' : wakeLockSupported ? 'Arms during playback' : 'Unsupported'}
           </span>
         </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

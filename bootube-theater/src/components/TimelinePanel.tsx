@@ -57,68 +57,70 @@ export function TimelinePanel({
 
   return (
     <div className="space-y-3.5">
-      {/* Quick Loader Row */}
-      <section className="bt-card p-3.5">
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={onTriggerUploadSrt}
-            className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
-          >
-            <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
-            <span>Load .SRT</span>
-          </button>
-          <button
-            type="button"
-            onClick={onLoadDemoScene}
-            className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
-          >
-            <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
-            <span>Demo Scene</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenFilterModal}
-            className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
-          >
-            <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
-            <span>Filter ({filterWords.length})</span>
-          </button>
-        </div>
+      {/* Quick Loader Row + Phrase Snap */}
+      <section className="bt-card p-3.5 sm:p-4">
+        <div className="bt-timeline-top">
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={onTriggerUploadSrt}
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+            >
+              <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+              <span>Load .SRT</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLoadDemoScene}
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+            >
+              <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
+              <span>Demo Scene</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenFilterModal}
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+            >
+              <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+              <span>Filter ({filterWords.length})</span>
+            </button>
+          </div>
 
-        {/* Manual Phrase Snap Test */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!testPhrase.trim()) return;
-            onTestDialogueMatch(testPhrase.trim());
-            setTestPhrase('');
-          }}
-          className="mt-2.5 flex gap-2"
-        >
-          <label htmlFor={testInputId} className="sr-only">
-            Test dialogue phrase sync
-          </label>
-          <input
-            id={testInputId}
-            type="text"
-            value={testPhrase}
-            onChange={(e) => setTestPhrase(e.target.value)}
-            placeholder="Test spoken phrase match..."
-            className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/30 px-3.5 py-2 text-sm text-white placeholder:text-[#8c9298]"
-          />
-          <button
-            type="submit"
-            className="bt-primary-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+          {/* Manual Phrase Snap Test */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!testPhrase.trim()) return;
+              onTestDialogueMatch(testPhrase.trim());
+              setTestPhrase('');
+            }}
+            className="flex gap-2"
           >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            <span>Snap</span>
-          </button>
-        </form>
+            <label htmlFor={testInputId} className="sr-only">
+              Test dialogue phrase sync
+            </label>
+            <input
+              id={testInputId}
+              type="text"
+              value={testPhrase}
+              onChange={(e) => setTestPhrase(e.target.value)}
+              placeholder="Test spoken phrase match..."
+              className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/30 px-3.5 py-2 text-sm text-white placeholder:text-[#8c9298]"
+            />
+            <button
+              type="submit"
+              className="bt-primary-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>Snap</span>
+            </button>
+          </form>
+        </div>
       </section>
 
       {/* Flagged Timeline / Full Script Explorer */}
-      <section aria-label="Cue and Flagged Mask Timeline" className="bt-card p-3.5">
+      <section aria-label="Cue and Flagged Mask Timeline" className="bt-card p-3.5 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-black/35 p-1" role="tablist" aria-label="Timeline Views">
             <button
@@ -151,9 +153,9 @@ export function TimelinePanel({
         </div>
 
         {viewMode === 'upcoming' ? (
-          <div className="space-y-2.5">
+          <div className="bt-cue-grid">
             {upcomingEvents.length === 0 ? (
-              <div className="bt-card-dark p-6 text-center text-sm text-[#a0a5aa]">
+              <div className="bt-card-dark bt-span-full p-6 text-center text-sm text-[#a0a5aa]">
                 No upcoming flagged cues after {formatClockMs(currentClockMs, false)}.
               </div>
             ) : (
@@ -232,7 +234,7 @@ export function TimelinePanel({
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="bt-cue-grid">
               {filteredCues.map((cue) => {
                 const isCurrent = cue.index === activeCueIndex;
                 const hasFlag = flaggedEvents.some((ev) => ev.cueIndex === cue.index);
