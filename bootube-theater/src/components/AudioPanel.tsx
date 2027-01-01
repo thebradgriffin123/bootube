@@ -2,10 +2,15 @@ import { useId } from 'react';
 import {
   Activity,
   Bluetooth,
+  FileUp,
+  Film,
   Headphones,
+  ListFilter,
   Mic,
+  Moon,
   RefreshCw,
   ShieldAlert,
+  Smartphone,
   Volume2,
   Waves,
 } from 'lucide-react';
@@ -23,12 +28,20 @@ interface AudioPanelProps {
   onSelectMic: (deviceId: string) => void;
   onRefreshMics: () => void;
   micLoading: boolean;
+  oledBlack: boolean;
+  onToggleOledBlack: () => void;
+  wakeLockActive: boolean;
+  wakeLockSupported: boolean;
+  filterWordCount: number;
+  onOpenFilterModal: () => void;
+  onTriggerUploadSrt: () => void;
+  onLoadDemoScene: () => void;
 }
 
 const MODE_OPTIONS: { id: MaskingMode; label: string; spec: string }[] = [
-  { id: 'comfort', label: 'Comfort Pink Noise', spec: '300 Hz – 4 kHz' },
-  { id: 'warm', label: 'Warm Low Wash', spec: '250 Hz – 2.5 kHz' },
-  { id: 'duck', label: 'Soft Duck / Silent', spec: '0 dB comparison' },
+  { id: 'comfort', label: 'Comfort Pink Noise', spec: '300 Hz – 4 kHz speech-shaped' },
+  { id: 'warm', label: 'Warm Low Wash', spec: '250 Hz – 2.5 kHz softer filter' },
+  { id: 'duck', label: 'Soft Duck / Silent', spec: '0 dB silent comparison' },
 ];
 
 export function AudioPanel({
@@ -42,42 +55,90 @@ export function AudioPanel({
   onSelectMic,
   onRefreshMics,
   micLoading,
+  oledBlack,
+  onToggleOledBlack,
+  wakeLockActive,
+  wakeLockSupported,
+  filterWordCount,
+  onOpenFilterModal,
+  onTriggerUploadSrt,
+  onLoadDemoScene,
 }: AudioPanelProps) {
   const latencyId = useId();
   const manualVolId = useId();
   const minVolId = useId();
   const maxVolId = useId();
   const micSelectId = useId();
+  const ambientSwitchId = useId();
+  const keepAliveSwitchId = useId();
+  const oledSwitchId = useId();
 
   const selectedMic = micDevices.find((m) => m.deviceId === selectedMicId);
   const ambientNormalizedPct = Math.round(Math.max(0, Math.min(1, (ambientMetrics.dbFs + 60) / 45)) * 100);
 
   return (
-    <section aria-label="Web Audio Masking Engine" className="@container space-y-3 rounded-2xl border border-amber-950/70 bg-[#050403] p-3.5 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-950/50 pb-2.5">
-        <div className="flex items-center gap-2">
-          <Waves className="h-4 w-4 text-amber-500" aria-hidden="true" />
-          <h2 className="text-sm font-semibold tracking-wide text-amber-400 uppercase">
-            Audio Masking Engine
-          </h2>
+    <div className="space-y-4">
+      {/* Movie Script & Profanity List */}
+      <section aria-label="Movie Script and Filter" className="bt-card space-y-3 p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-white">Captions &amp; Word Filter</h2>
+          <span className="text-xs text-[#a0a5aa]">Local &amp; Offline</span>
         </div>
-
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={onTriggerUploadSrt}
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
+          >
+            <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+            <span>Load .SRT</span>
+          </button>
+          <button
+            type="button"
+            onClick={onLoadDemoScene}
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-medium text-white hover:bg-white/10"
+          >
+            <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
+            <span>Demo Scene</span>
+          </button>
+        </div>
         <button
           type="button"
-          onClick={onTestBurst}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-amber-700 bg-amber-950/40 px-3.5 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-900/40 active:scale-[0.98]"
+          onClick={onOpenFilterModal}
+          className="flex min-h-[50px] w-full items-center justify-between rounded-xl border border-white/10 bg-black/25 px-4 text-left hover:bg-white/5"
         >
-          <Volume2 className="h-4 w-4" aria-hidden="true" />
-          <span>Test Burst (1s)</span>
+          <span className="flex items-center gap-2.5 text-sm font-medium text-white">
+            <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+            <span>Edit Censored Words &amp; Padding</span>
+          </span>
+          <span className="rounded-full bg-[#4789f0]/20 px-2.5 py-0.5 text-xs font-semibold text-[#4789f0]">
+            {filterWordCount}
+          </span>
         </button>
-      </div>
+      </section>
 
-      {/* Masking Mode Selector */}
-      <div>
-        <span className="mb-1.5 block text-xs font-medium text-stone-400">
-          Masking Envelope Profile (40ms fade-in / 50ms fade-out)
-        </span>
-        <div className="grid grid-cols-1 gap-2 @[400px]:grid-cols-3" role="group" aria-label="Masking Mode">
+      {/* Masking Profile + Test Burst + Latency */}
+      <section aria-label="Pink Noise Masking Engine" className="bt-card space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <Waves className="h-5 w-5 text-[#4789f0]" aria-hidden="true" />
+            <div>
+              <h2 className="text-base font-semibold text-white">Masking Sound</h2>
+              <p className="text-xs text-[#a0a5aa]">40ms fade-in • 50ms fade-out</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onTestBurst}
+            className="bt-primary-btn inline-flex min-h-[46px] items-center gap-2 rounded-full px-4 text-sm font-semibold"
+          >
+            <Volume2 className="h-4 w-4" aria-hidden="true" />
+            <span>Test Burst (1s)</span>
+          </button>
+        </div>
+
+        {/* Mode Selection */}
+        <div className="space-y-2" role="group" aria-label="Masking Mode">
           {MODE_OPTIONS.map((opt) => {
             const active = settings.mode === opt.id;
             return (
@@ -86,204 +147,241 @@ export function AudioPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChangeSettings({ mode: opt.id })}
-                className={`flex min-h-[48px] flex-row items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors @[400px]:flex-col @[400px]:items-start @[400px]:justify-center @[400px]:gap-0.5 ${
+                className={`flex min-h-[54px] w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${
                   active
-                    ? 'border-amber-600 bg-amber-950/45 text-amber-300'
-                    : 'border-stone-800/90 bg-black text-stone-300 hover:border-amber-900/70'
+                    ? 'border-[#4789f0] bg-[#4789f0]/15 text-white'
+                    : 'border-white/[0.06] bg-black/25 text-[#d1d5db] hover:bg-white/5'
                 }`}
               >
-                <span className="text-xs font-semibold">{opt.label}</span>
-                <span className="text-[11px] text-stone-400">{opt.spec}</span>
+                <div>
+                  <div className="text-sm font-semibold">{opt.label}</div>
+                  <div className="text-xs text-[#a0a5aa]">{opt.spec}</div>
+                </div>
+                <span
+                  className={`h-3 w-3 shrink-0 rounded-full ${
+                    active ? 'bg-[#3aa5c2] shadow-[0_0_8px_#4789f0]' : 'border border-white/25 bg-transparent'
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
             );
           })}
         </div>
-      </div>
 
-      {/* Bluetooth Latency Compensation */}
-      <div className="rounded-xl border border-stone-900 bg-black p-3">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <label htmlFor={latencyId} className="flex items-center gap-1.5 text-xs font-medium text-stone-200">
-            <Bluetooth className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-            <span>Bluetooth AAC Latency Offset</span>
-          </label>
-          <span className="tabular-clock rounded-md border border-amber-900/60 bg-amber-950/30 px-2 py-0.5 text-xs font-semibold text-amber-400">
-            {settings.btLatencyMs} ms early
-          </span>
-        </div>
-        <input
-          id={latencyId}
-          type="range"
-          min={0}
-          max={500}
-          step={10}
-          value={settings.btLatencyMs}
-          onChange={(e) => onChangeSettings({ btLatencyMs: Number(e.target.value) })}
-          className="theater-slider"
-        />
-        <div className="flex justify-between text-[11px] text-stone-500">
-          <span>0ms (Wired)</span>
-          <span>200ms (Bose QC Ultra AAC)</span>
-          <span>500ms</span>
-        </div>
-      </div>
-
-      {/* Gain & Ambient Loudness Scaling */}
-      <div className="rounded-xl border border-stone-900 bg-black p-3 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="flex items-center gap-1.5 text-xs font-medium text-stone-200">
-              <Activity className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-              <span>Ambient Volume Scaling</span>
+        {/* Bluetooth Latency Lead */}
+        <div className="bt-card-dark p-3.5">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label htmlFor={latencyId} className="flex items-center gap-2 text-sm font-medium text-white">
+              <Bluetooth className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+              <span>Bluetooth Latency Offset</span>
+            </label>
+            <span className="tabular-clock rounded-lg bg-[#4789f0]/15 px-2.5 py-1 text-xs font-semibold text-[#60a5fa]">
+              {settings.btLatencyMs} ms early
             </span>
-            <p className="text-[11px] text-stone-400">
-              Scale mask gain to theater room loudness (AnalyserNode)
-            </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.ambientScaling}
-            onClick={() => onChangeSettings({ ambientScaling: !settings.ambientScaling })}
-            className={`min-h-[44px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
-              settings.ambientScaling
-                ? 'border-amber-600 bg-amber-950/50 text-amber-300'
-                : 'border-stone-800 bg-[#080706] text-stone-400'
-            }`}
-          >
-            {settings.ambientScaling ? 'Ambient Auto: ON' : 'Ambient Auto: OFF'}
-          </button>
+          <input
+            id={latencyId}
+            type="range"
+            min={0}
+            max={500}
+            step={10}
+            value={settings.btLatencyMs}
+            onChange={(e) => onChangeSettings({ btLatencyMs: Number(e.target.value) })}
+            className="bt-range"
+          />
+          <div className="mt-0.5 flex justify-between text-xs text-[#8c9298]">
+            <button type="button" className="min-h-[32px] px-1 hover:text-white" onClick={() => onChangeSettings({ btLatencyMs: 0 })}>
+              0ms
+            </button>
+            <button
+              type="button"
+              className={`min-h-[32px] px-1 ${settings.btLatencyMs === 200 ? 'font-semibold text-[#4789f0]' : 'hover:text-white'}`}
+              onClick={() => onChangeSettings({ btLatencyMs: 200 })}
+            >
+              200ms (Bose QC Ultra)
+            </button>
+            <button type="button" className="min-h-[32px] px-1 hover:text-white" onClick={() => onChangeSettings({ btLatencyMs: 500 })}>
+              500ms
+            </button>
+          </div>
         </div>
 
-        {!settings.ambientScaling ? (
-          <div>
-            <div className="flex justify-between text-xs text-stone-300">
-              <label htmlFor={manualVolId}>Comfort Mask Level</label>
-              <span className="tabular-clock text-amber-400">
-                {Math.round(settings.manualVolume * 100)}%
+        {/* Volume & Ambient Room Scaling */}
+        <div className="bt-card-dark space-y-3 p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Activity className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
+              <div>
+                <label htmlFor={ambientSwitchId} className="block text-sm font-medium text-white">
+                  Ambient Volume Scaling
+                </label>
+                <span className="text-xs text-[#8c9298]">Match pink noise to theater loudness</span>
+              </div>
+            </div>
+            <label className="bt-switch bt-switch-neutral">
+              <input
+                id={ambientSwitchId}
+                type="checkbox"
+                checked={settings.ambientScaling}
+                onChange={(e) => onChangeSettings({ ambientScaling: e.target.checked })}
+              />
+              <span className="bt-switch-track">
+                <span className="bt-switch-thumb" />
+              </span>
+            </label>
+          </div>
+
+          {!settings.ambientScaling ? (
+            <div>
+              <div className="flex justify-between text-xs text-[#a0a5aa]">
+                <label htmlFor={manualVolId}>Mask Volume</label>
+                <span className="tabular-clock font-semibold text-[#4789f0]">
+                  {Math.round(settings.manualVolume * 100)}%
+                </span>
+              </div>
+              <input
+                id={manualVolId}
+                type="range"
+                min={5}
+                max={100}
+                step={1}
+                value={Math.round(settings.manualVolume * 100)}
+                onChange={(e) => onChangeSettings({ manualVolume: Number(e.target.value) / 100 })}
+                className="bt-range"
+              />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <div className="flex justify-between text-xs text-[#a0a5aa]">
+                    <label htmlFor={minVolId}>Min Floor</label>
+                    <span className="tabular-clock font-semibold text-[#4789f0]">
+                      {Math.round(settings.minAmbientVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    id={minVolId}
+                    type="range"
+                    min={5}
+                    max={80}
+                    step={1}
+                    value={Math.round(settings.minAmbientVolume * 100)}
+                    onChange={(e) => onChangeSettings({ minAmbientVolume: Number(e.target.value) / 100 })}
+                    className="bt-range"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-xs text-[#a0a5aa]">
+                    <label htmlFor={maxVolId}>Max Ceiling</label>
+                    <span className="tabular-clock font-semibold text-[#3aa5c2]">
+                      {Math.round(settings.maxAmbientVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    id={maxVolId}
+                    type="range"
+                    min={15}
+                    max={100}
+                    step={1}
+                    value={Math.round(settings.maxAmbientVolume * 100)}
+                    onChange={(e) => onChangeSettings({ maxAmbientVolume: Number(e.target.value) / 100 })}
+                    className="bt-range"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2.5">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="text-[#a0a5aa]">
+                    {ambientMetrics.active ? `Room Mic: ${ambientMetrics.dbFs.toFixed(1)} dBFS` : 'Starting ambient mic...'}
+                  </span>
+                  <span className="tabular-clock font-semibold text-[#4789f0]">
+                    Target Gain: {Math.round(ambientMetrics.computedGain * 100)}%
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#4789f0] to-[#3aa5c2] transition-all duration-100"
+                    style={{ width: `${ambientNormalizedPct}%` }}
+                  />
+                </div>
+                {ambientMetrics.error && (
+                  <p className="mt-1.5 text-xs text-[#fd533b]">{ambientMetrics.error}</p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Hardware, Mic & Theater Display */}
+      <section aria-label="Hardware and Theater Display" className="bt-card space-y-3.5 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Headphones className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+            <div>
+              <label htmlFor={keepAliveSwitchId} className="block text-sm font-medium text-white">
+                Bluetooth Keep-Alive (-80 dB)
+              </label>
+              <span className="text-xs text-[#8c9298]">
+                {engineStatus.keepAliveActive ? 'Active (0.0001 gain)' : 'Prevents earbud sleep clipping'}
               </span>
             </div>
+          </div>
+          <label className="bt-switch">
             <input
-              id={manualVolId}
-              type="range"
-              min={5}
-              max={100}
-              step={1}
-              value={Math.round(settings.manualVolume * 100)}
-              onChange={(e) => onChangeSettings({ manualVolume: Number(e.target.value) / 100 })}
-              className="theater-slider"
+              id={keepAliveSwitchId}
+              type="checkbox"
+              checked={settings.keepAliveEnabled}
+              onChange={(e) => onChangeSettings({ keepAliveEnabled: e.target.checked })}
             />
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <div className="flex justify-between text-xs text-stone-300">
-                  <label htmlFor={minVolId}>Min Floor (Quiet Dialogue)</label>
-                  <span className="tabular-clock text-amber-400">
-                    {Math.round(settings.minAmbientVolume * 100)}%
-                  </span>
-                </div>
-                <input
-                  id={minVolId}
-                  type="range"
-                  min={5}
-                  max={80}
-                  step={1}
-                  value={Math.round(settings.minAmbientVolume * 100)}
-                  onChange={(e) => onChangeSettings({ minAmbientVolume: Number(e.target.value) / 100 })}
-                  className="theater-slider"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-xs text-stone-300">
-                  <label htmlFor={maxVolId}>Max Ceiling (Action Peak)</label>
-                  <span className="tabular-clock text-amber-400">
-                    {Math.round(settings.maxAmbientVolume * 100)}%
-                  </span>
-                </div>
-                <input
-                  id={maxVolId}
-                  type="range"
-                  min={15}
-                  max={100}
-                  step={1}
-                  value={Math.round(settings.maxAmbientVolume * 100)}
-                  onChange={(e) => onChangeSettings({ maxAmbientVolume: Number(e.target.value) / 100 })}
-                  className="theater-slider"
-                />
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-stone-900 bg-[#070504] px-2.5 py-2">
-              <div className="mb-1 flex items-center justify-between text-[11px]">
-                <span className="text-stone-400">
-                  {ambientMetrics.active
-                    ? `Room Mic: ${ambientMetrics.dbFs.toFixed(1)} dBFS`
-                    : 'Opening microphone analyser...'}
-                </span>
-                <span className="tabular-clock text-amber-400">
-                  Target Mask Gain: {Math.round(ambientMetrics.computedGain * 100)}%
-                </span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-900" aria-hidden="true">
-                <div
-                  className="h-full rounded-full bg-amber-600 transition-all duration-100"
-                  style={{ width: `${ambientNormalizedPct}%` }}
-                />
-              </div>
-              {ambientMetrics.error && (
-                <p className="mt-1.5 text-[11px] text-red-400">{ambientMetrics.error}</p>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Bluetooth Keep-Alive + Mic Input Selector */}
-      <div className="grid grid-cols-1 gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-900 bg-black px-3 py-2.5">
-          <div className="flex items-center gap-2">
-            <Headphones className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <div>
-              <p className="text-xs font-medium text-stone-200">Bluetooth Keep-Alive (-80 dB)</p>
-              <p className="text-[11px] text-stone-400">
-                {engineStatus.keepAliveActive
-                  ? 'Active (gain 0.0001) — earbuds stay awake'
-                  : engineStatus.initialized
-                    ? 'Paused — toggle on to prevent clip latency'
-                    : 'Armed on first Play or Test Burst tap'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.keepAliveEnabled}
-            onClick={() => onChangeSettings({ keepAliveEnabled: !settings.keepAliveEnabled })}
-            className={`min-h-[44px] rounded-lg border px-3 text-xs font-semibold ${
-              settings.keepAliveEnabled
-                ? 'border-amber-700/80 bg-amber-950/35 text-amber-300'
-                : 'border-stone-800 bg-[#080706] text-stone-400'
-            }`}
-          >
-            {settings.keepAliveEnabled ? 'Keep-Alive ON' : 'Keep-Alive OFF'}
-          </button>
+            <span className="bt-switch-track">
+              <span className="bt-switch-thumb" />
+            </span>
+          </label>
         </div>
 
-        <div className="rounded-xl border border-stone-900 bg-black p-3">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label htmlFor={micSelectId} className="flex items-center gap-1.5 text-xs font-medium text-stone-200">
-              <Mic className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-              <span>Input Mic (Avoid BT HFP Call Mode)</span>
+        <div className="h-px bg-white/10" />
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Moon className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
+            <div>
+              <label htmlFor={oledSwitchId} className="block text-sm font-medium text-white">
+                Pitch-Black OLED Theater Mode
+              </label>
+              <span className="text-xs text-[#8c9298]">Switch from BooTube Slate to #000000 black</span>
+            </div>
+          </div>
+          <label className="bt-switch bt-switch-neutral">
+            <input
+              id={oledSwitchId}
+              type="checkbox"
+              checked={oledBlack}
+              onChange={onToggleOledBlack}
+            />
+            <span className="bt-switch-track">
+              <span className="bt-switch-thumb" />
+            </span>
+          </label>
+        </div>
+
+        <div className="h-px bg-white/10" />
+
+        {/* Microphone Selector */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={micSelectId} className="flex items-center gap-2 text-sm font-medium text-white">
+              <Mic className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+              <span>Input Microphone</span>
             </label>
             <button
               type="button"
               onClick={onRefreshMics}
-              aria-label="Refresh microphone list"
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-stone-800 bg-[#080706] px-2.5 text-[11px] text-stone-300 hover:border-amber-800 hover:text-amber-400"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium text-white hover:bg-white/10"
             >
-              <RefreshCw className={`h-3 w-3 ${micLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <RefreshCw className={`h-3.5 w-3.5 ${micLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>Scan Mics</span>
             </button>
           </div>
@@ -291,15 +389,15 @@ export function AudioPanel({
             id={micSelectId}
             value={selectedMicId}
             onChange={(e) => onSelectMic(e.target.value)}
-            className="w-full rounded-lg border border-amber-950/70 bg-[#070504] px-3 py-2 text-xs text-stone-200"
+            className="w-full rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-sm text-white"
           >
             {micDevices.length === 0 ? (
-              <option value="">Default Microphone (tap Scan Mics after permission)</option>
+              <option value="">Default Microphone (tap Scan Mics)</option>
             ) : (
               micDevices.map((dev) => (
                 <option key={dev.deviceId} value={dev.deviceId}>
                   {dev.isBuiltInPreferred
-                    ? `[Built-in Recommended] ${dev.label}`
+                    ? `[Built-in Phone] ${dev.label}`
                     : dev.isBluetoothSuspected
                       ? `[BT Caution] ${dev.label}`
                       : dev.label}
@@ -308,19 +406,29 @@ export function AudioPanel({
             )}
           </select>
           {selectedMic?.isBluetoothSuspected ? (
-            <p className="mt-1.5 flex items-start gap-1.5 text-[11px] text-red-400">
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <p className="flex items-start gap-2 rounded-xl border border-[#fd533b]/30 bg-[#d7361f]/15 px-3 py-2 text-xs text-[#fca5a5]">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#fd533b]" aria-hidden="true" />
               <span>
-                Bluetooth mic selected — Android may drop Bose ANC to HFP call quality. Pick your phone’s built-in mic.
+                Bluetooth mic selected — Android may force earbuds into HFP call quality. Choose your built-in phone mic instead.
               </span>
             </p>
           ) : (
-            <p className="mt-1.5 text-[11px] text-stone-500">
-              Keeps earbuds in high-fidelity stereo A2DP/AAC while Ambient Scaling &amp; Sync use the handset mic.
+            <p className="text-xs text-[#8c9298]">
+              Selects phone mic for Ambient Scaling so Bose QC Ultra earbuds stay in crisp stereo ANC mode.
             </p>
           )}
         </div>
-      </div>
-    </section>
+
+        <div className="flex items-center justify-between rounded-xl bg-black/25 px-3.5 py-2.5 text-xs text-[#a0a5aa]">
+          <span className="flex items-center gap-2">
+            <Smartphone className="h-4 w-4 text-[#1ce783]" aria-hidden="true" />
+            <span>Screen Wake Lock API</span>
+          </span>
+          <span className="font-medium text-white">
+            {wakeLockActive ? 'Keeping screen awake' : wakeLockSupported ? 'Arms during playback' : 'Unsupported'}
+          </span>
+        </div>
+      </section>
+    </div>
   );
 }

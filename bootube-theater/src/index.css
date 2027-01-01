@@ -2,36 +2,45 @@
 
 :root {
   color-scheme: only dark;
-  --brand-amber: #b45309;
-  --brand-amber-bright: #d97706;
-  --brand-red: #7f1d1d;
-  --oled-black: #000000;
-  --target-size: 28px;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --bt-blue: #4789f0;
+  --bt-cyan: #3aa5c2;
+  --bt-red-start: #d7361f;
+  --bt-red-end: #fd533b;
+  --bt-green: #1ce783;
+  --bt-orange: #ff8a00;
+  --bt-bg-center: #133a46;
+  --bt-bg-edge: #0a1114;
+  --target-size: 44px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
-@media (pointer: coarse) {
-  :root {
-    --target-size: 44px;
-  }
+html {
+  scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 html,
 body {
-  background-color: #000000;
-  color: #d6d3d1;
+  background: radial-gradient(circle at center, var(--bt-bg-center) 0%, var(--bt-bg-edge) 100%);
+  background-attachment: fixed;
+  background-color: #0a1114;
+  color: #ffffff;
   min-block-size: 100dvh;
   margin: 0;
   overflow-wrap: break-word;
-  scrollbar-color: #451a03 #000000;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
   scrollbar-width: thin;
-  accent-color: var(--brand-amber-bright);
-  -webkit-tap-highlight-color: rgba(180, 83, 9, 0.25);
+  accent-color: var(--bt-blue);
+  -webkit-tap-highlight-color: rgba(71, 137, 240, 0.22);
+}
+
+body.oled-black-mode,
+body.oled-black-mode #root {
+  background: #000000 !important;
+  background-color: #000000 !important;
 }
 
 #root {
   min-block-size: 100dvh;
-  background-color: #000000;
 }
 
 :where(button, select, input[type="file"], input[type="text"], [role="button"]) {
@@ -39,7 +48,7 @@ body {
 }
 
 :where(button, select, input, a):focus-visible {
-  outline: 2px solid #d97706;
+  outline: 2px solid #4789f0;
   outline-offset: 2px;
 }
 
@@ -54,77 +63,206 @@ li {
   text-wrap: pretty;
 }
 
-.safe-area-shell {
-  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
-  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
-  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+/* Frosted BooTube App Bar */
+.bt-app-bar {
+  background-color: rgba(26, 26, 29, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: max(0.65rem, env(safe-area-inset-top, 0px));
 }
 
-.fold-container {
-  container: theater-panel / inline-size;
+.bt-bottom-nav {
+  background-color: rgba(10, 17, 20, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: max(0.45rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
 }
 
-/* Pitch-black theater range slider styling */
-input[type="range"].theater-slider {
+.bt-shell-padding {
+  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.875rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.875rem, env(safe-area-inset-right, 0px));
+}
+
+/* BooTube Chrome Store Cards & Buttons */
+.bt-card {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 16px;
+}
+
+.bt-card-dark {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+}
+
+.bt-primary-btn {
+  background: linear-gradient(135deg, #4789f0, #3aa5c2);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 6px 18px rgba(71, 137, 240, 0.24);
+  transition: filter 0.18s ease, transform 0.1s ease;
+}
+
+.bt-primary-btn:hover {
+  filter: brightness(1.08);
+}
+
+.bt-primary-btn:active {
+  transform: scale(0.98);
+}
+
+.bt-alert-btn {
+  background: linear-gradient(135deg, #d7361f, #fd533b);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 6px 18px rgba(215, 54, 31, 0.28);
+  transition: filter 0.18s ease, transform 0.1s ease;
+}
+
+.bt-alert-btn:active {
+  transform: scale(0.98);
+}
+
+.bt-domain-icon {
+  background: rgba(71, 137, 240, 0.14);
+  border: 1px solid rgba(71, 137, 240, 0.3);
+  box-shadow: 0 4px 12px rgba(71, 137, 240, 0.14);
+}
+
+/* Signature BooTube Pill Switch */
+.bt-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 50px;
+  height: 28px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.bt-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.bt-switch-track {
+  position: relative;
+  width: 50px;
+  height: 28px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #d7361f, #fd533b);
+  transition: background 0.3s ease, filter 0.2s ease;
+}
+
+.bt-switch-neutral .bt-switch-track {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.bt-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.bt-switch input:checked + .bt-switch-track {
+  background: linear-gradient(135deg, #4789f0, #3aa5c2);
+}
+
+.bt-switch input:checked + .bt-switch-track .bt-switch-thumb {
+  transform: translateX(22px);
+}
+
+.bt-switch input:focus-visible + .bt-switch-track {
+  outline: 2px solid #4789f0;
+  outline-offset: 2px;
+}
+
+/* BooTube Custom Range Slider */
+input[type="range"].bt-range {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  min-block-size: 36px;
+  min-block-size: 38px;
   background: transparent;
   cursor: pointer;
 }
 
-input[type="range"].theater-slider::-webkit-slider-runnable-track {
+input[type="range"].bt-range::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9999px;
-  background: #1c1410;
-  border: 1px solid #451a03;
+  background: rgba(255, 255, 255, 0.12);
 }
 
-input[type="range"].theater-slider::-webkit-slider-thumb {
+input[type="range"].bt-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 22px;
   height: 22px;
   border-radius: 9999px;
-  background: #d97706;
-  border: 2px solid #000000;
-  box-shadow: 0 0 0 1px #b45309;
-  margin-top: -9px;
+  background: linear-gradient(135deg, #4789f0, #3aa5c2);
+  border: 2px solid #0a1114;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  margin-top: -8px;
 }
 
-input[type="range"].theater-slider::-moz-range-track {
+input[type="range"].bt-range::-moz-range-track {
   height: 6px;
   border-radius: 9999px;
-  background: #1c1410;
-  border: 1px solid #451a03;
+  background: rgba(255, 255, 255, 0.12);
 }
 
-input[type="range"].theater-slider::-moz-range-thumb {
+input[type="range"].bt-range::-moz-range-thumb {
   width: 22px;
   height: 22px;
+  border: 2px solid #0a1114;
   border-radius: 9999px;
-  background: #d97706;
-  border: 2px solid #000000;
+  background: linear-gradient(135deg, #4789f0, #3aa5c2);
 }
 
-@supports not (accent-color: #d97706) {
-  input[type="checkbox"].theater-checkbox {
-    border: 1px solid #b45309;
-    background-color: #0a0705;
+@supports not (accent-color: #4789f0) {
+  input[type="range"].bt-range::-webkit-slider-thumb {
+    background: #4789f0;
   }
 }
 
-.theater-ultra-dim {
-  filter: brightness(0.68) contrast(1.06);
+.bt-dot-green {
+  background-color: #1ce783;
+  box-shadow: 0 0 8px rgba(28, 231, 131, 0.65);
 }
 
-dialog.theater-dialog {
-  background-color: #070504;
-  color: #e7e5e4;
-  border: 1px solid #78350f;
-  border-radius: 1rem;
+.bt-dot-orange {
+  background-color: #ff8a00;
+  box-shadow: 0 0 8px rgba(255, 138, 0, 0.65);
+}
+
+.bt-strikethrough {
+  text-decoration: line-through;
+  background: linear-gradient(90deg, #d7361f, #fd533b);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #fd533b;
+}
+
+/* Native Dialog matching BooTube Extension Surface */
+dialog.bt-dialog {
+  background: linear-gradient(180deg, #16232b 0%, #0a1114 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
   max-width: min(94dvw, 34rem);
   width: 100%;
   max-height: 86dvh;
@@ -133,9 +271,9 @@ dialog.theater-dialog {
   color-scheme: only dark;
 }
 
-dialog.theater-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.88);
-  backdrop-filter: blur(4px);
+dialog.bt-dialog::backdrop {
+  background: rgba(5, 8, 10, 0.85);
+  backdrop-filter: blur(6px);
 }
 
 .tabular-clock {

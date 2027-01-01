@@ -11,7 +11,16 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifestFilename: 'manifest.json',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'],
+      includeAssets: [
+        'favicon.svg',
+        'ic_boo_on.svg',
+        'ic_boo_off.svg',
+        'logo-bootube-haunted.svg',
+        'apple-touch-icon.png',
+        'icon-192.png',
+        'icon-512.png',
+        'icon-maskable-512.png',
+      ],
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
         cleanupOutdatedCaches: true,
@@ -25,8 +34,8 @@ export default defineConfig({
         description: 'Client-side theater dialogue sync and speech-shaped pink noise profanity masking for ANC earbuds.',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#000000',
-        theme_color: '#000000',
+        background_color: '#0a1114',
+        theme_color: '#0a1114',
         start_url: '/',
         scope: '/',
         categories: ['entertainment', 'utilities'],

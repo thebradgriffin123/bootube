@@ -1,13 +1,14 @@
 import { useId, useState } from 'react';
 import {
   AlertTriangle,
-  AudioWaveform,
-  CheckCircle2,
   Clock,
+  FileUp,
+  Film,
+  ListFilter,
   Search,
   Sparkles,
 } from 'lucide-react';
-import type { FlaggedEvent, SrtCue, SyncMatchResult } from '../types/theater';
+import type { FlaggedEvent, SrtCue } from '../types/theater';
 import { censorDisplayText } from '../lib/profanity';
 import { formatClockMs, formatCountdownMs } from '../lib/srt';
 
@@ -20,13 +21,11 @@ interface TimelinePanelProps {
   activeMaskEvent: FlaggedEvent | null;
   filterWords: string[];
   revealWords: boolean;
-  isListening: boolean;
-  liveTranscript: string;
-  lastMatch: SyncMatchResult | null;
-  speechSupported: boolean;
-  speechError: string | null;
   onJumpToMs: (ms: number) => void;
   onTestDialogueMatch: (phrase: string) => void;
+  onTriggerUploadSrt: () => void;
+  onLoadDemoScene: () => void;
+  onOpenFilterModal: () => void;
 }
 
 export function TimelinePanel({
@@ -38,13 +37,11 @@ export function TimelinePanel({
   activeMaskEvent,
   filterWords,
   revealWords,
-  isListening,
-  liveTranscript,
-  lastMatch,
-  speechSupported,
-  speechError,
   onJumpToMs,
   onTestDialogueMatch,
+  onTriggerUploadSrt,
+  onLoadDemoScene,
+  onOpenFilterModal,
 }: TimelinePanelProps) {
   const [scriptSearch, setScriptSearch] = useState('');
   const [testPhrase, setTestPhrase] = useState('');
@@ -53,75 +50,43 @@ export function TimelinePanel({
   const testInputId = useId();
 
   const upcomingEvents = flaggedEvents.filter((ev) => ev.windowEndMs >= currentClockMs - 1200);
-  const currentCue = activeCueIndex >= 0 ? cues[activeCueIndex] : null;
   const normalizedQuery = scriptSearch.trim().toLowerCase();
   const filteredCues = normalizedQuery
     ? cues.filter((c) => c.text.toLowerCase().includes(normalizedQuery))
     : cues;
 
   return (
-    <div className="space-y-3">
-      {/* Live Speech Lock & Closed Caption Monitor */}
-      <section aria-label="Auto-Listen Dialogue Lock" className="rounded-2xl border border-amber-950/70 bg-[#050403] p-3.5 sm:p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AudioWaveform className={`h-4 w-4 ${isListening ? 'text-amber-400 animate-pulse' : 'text-stone-500'}`} aria-hidden="true" />
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-amber-400">
-              Dialogue Lock &amp; Live CC
-            </h2>
-          </div>
-          {lastMatch ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-700/70 bg-amber-950/40 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              <span>{Math.round(lastMatch.confidence * 100)}% Match Lock</span>
-            </span>
-          ) : (
-            <span className="rounded-full border border-stone-800 bg-black px-2.5 py-0.5 text-[11px] text-stone-400">
-              {isListening ? 'Listening for speech...' : 'Awaiting sync lock'}
-            </span>
-          )}
+    <div className="space-y-3.5">
+      {/* Quick Loader Row */}
+      <section className="bt-card p-3.5">
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={onTriggerUploadSrt}
+            className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+          >
+            <FileUp className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+            <span>Load .SRT</span>
+          </button>
+          <button
+            type="button"
+            onClick={onLoadDemoScene}
+            className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+          >
+            <Film className="h-4 w-4 text-[#3aa5c2]" aria-hidden="true" />
+            <span>Demo Scene</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFilterModal}
+            className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white hover:bg-white/10"
+          >
+            <ListFilter className="h-4 w-4 text-[#4789f0]" aria-hidden="true" />
+            <span>Filter ({filterWords.length})</span>
+          </button>
         </div>
 
-        {/* Active cue box */}
-        <div className="rounded-xl border border-stone-900 bg-black p-3">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-stone-500">
-            <span>{currentCue ? `Cue #${currentCue.id} • ${formatClockMs(currentCue.startMs, false)}` : 'No active dialogue at clock'}</span>
-            {currentCue && <span>to {formatClockMs(currentCue.endMs, false)}</span>}
-          </div>
-          <p className="min-h-[2.75rem] text-sm leading-relaxed text-stone-200">
-            {currentCue
-              ? censorDisplayText(currentCue.text, filterWords, revealWords)
-              : 'Press Play, tap a subtitle line below, or turn on Auto-Listen Sync to track the film.'}
-          </p>
-        </div>
-
-        {/* Live transcript & verified match */}
-        <div className="mt-2.5 space-y-1.5 rounded-xl border border-stone-900/90 bg-black/80 px-3 py-2 text-xs">
-          <div className="flex items-start justify-between gap-2">
-            <span className="shrink-0 font-medium text-stone-400">Heard:</span>
-            <span className="text-right font-mono text-stone-300">
-              {liveTranscript ? `“${liveTranscript}”` : '—'}
-            </span>
-          </div>
-          {lastMatch && (
-            <div className="flex items-start justify-between gap-2 border-t border-stone-900 pt-1.5">
-              <span className="shrink-0 font-medium text-amber-500">Matched #{lastMatch.cueId}:</span>
-              <span className="text-right text-stone-300">
-                {censorDisplayText(lastMatch.cueText, filterWords, revealWords)}
-              </span>
-            </div>
-          )}
-          {speechError && (
-            <p className="border-t border-stone-900 pt-1.5 text-[11px] text-red-400">{speechError}</p>
-          )}
-          {!speechSupported && (
-            <p className="border-t border-stone-900 pt-1.5 text-[11px] text-amber-500">
-              SpeechRecognition isn’t supported in this browser; Manual Sync &amp; Micro-Nudge stay active.
-            </p>
-          )}
-        </div>
-
-        {/* Dialogue matcher manual test box */}
+        {/* Manual Phrase Snap Test */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -132,67 +97,64 @@ export function TimelinePanel({
           className="mt-2.5 flex gap-2"
         >
           <label htmlFor={testInputId} className="sr-only">
-            Test dialogue phrase match
+            Test dialogue phrase sync
           </label>
           <input
             id={testInputId}
             type="text"
             value={testPhrase}
             onChange={(e) => setTestPhrase(e.target.value)}
-            placeholder="Type 5+ spoken words to test fuzzy sync..."
-            className="min-w-0 flex-1 rounded-lg border border-stone-800/90 bg-black px-3 py-1.5 text-xs text-stone-200 placeholder:text-stone-500"
+            placeholder="Test spoken phrase match..."
+            className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/30 px-3.5 py-2 text-sm text-white placeholder:text-[#8c9298]"
           />
           <button
             type="submit"
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-amber-900/70 bg-amber-950/30 px-3 text-xs font-medium text-amber-400 hover:bg-amber-900/40"
+            className="bt-primary-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
             <span>Snap</span>
           </button>
         </form>
       </section>
 
       {/* Flagged Timeline / Full Script Explorer */}
-      <section aria-label="Cue and Flagged Mask Timeline" className="rounded-2xl border border-amber-950/70 bg-[#050403] p-3.5 sm:p-4">
+      <section aria-label="Cue and Flagged Mask Timeline" className="bt-card p-3.5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-xl border border-stone-800 bg-black p-1" role="tablist" aria-label="Timeline Views">
+          <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-black/35 p-1" role="tablist" aria-label="Timeline Views">
             <button
               type="button"
               role="tab"
               aria-selected={viewMode === 'upcoming'}
               onClick={() => setViewMode('upcoming')}
-              className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors ${
+              className={`min-h-[44px] rounded-lg px-3 text-xs font-semibold transition-all ${
                 viewMode === 'upcoming'
-                  ? 'bg-red-950/50 text-red-300 border border-red-900/60'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bt-alert-btn'
+                  : 'text-[#a0a5aa] hover:text-white'
               }`}
             >
-              Flagged Queue ({upcomingEvents.length})
+              Upcoming Masks ({upcomingEvents.length})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={viewMode === 'script'}
               onClick={() => setViewMode('script')}
-              className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors ${
+              className={`min-h-[44px] rounded-lg px-3 text-xs font-semibold transition-all ${
                 viewMode === 'script'
-                  ? 'bg-amber-950/50 text-amber-300 border border-amber-800/60'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bt-primary-btn'
+                  : 'text-[#a0a5aa] hover:text-white'
               }`}
             >
               Full Script ({cues.length})
             </button>
           </div>
-          <span className="text-[11px] text-stone-400">
-            Tap any row to jump clock
-          </span>
         </div>
 
         {viewMode === 'upcoming' ? (
-          <div className="max-h-[42dvh] space-y-2 overflow-y-auto pr-1">
+          <div className="space-y-2.5">
             {upcomingEvents.length === 0 ? (
-              <div className="rounded-xl border border-stone-900 bg-black p-4 text-center text-xs text-stone-400">
-                No remaining flagged words after {formatClockMs(currentClockMs, false)}.
+              <div className="bt-card-dark p-6 text-center text-sm text-[#a0a5aa]">
+                No upcoming flagged cues after {formatClockMs(currentClockMs, false)}.
               </div>
             ) : (
               upcomingEvents.map((ev) => {
@@ -212,39 +174,39 @@ export function TimelinePanel({
                     key={ev.id}
                     type="button"
                     onClick={() => onJumpToMs(Math.max(0, ev.cueStartMs - 1200))}
-                    className={`flex w-full items-start justify-between gap-3 rounded-xl border p-3 text-left transition-colors ${
+                    className={`flex min-h-[60px] w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
                       isLiveNow
-                        ? 'border-red-700 bg-red-950/35'
-                        : 'border-stone-900 bg-black hover:border-amber-900/70'
+                        ? 'border-[#fd533b] bg-[#d7361f]/20'
+                        : 'border-white/[0.06] bg-black/30 hover:border-[#4789f0]/60'
                     }`}
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="tabular-clock text-xs font-semibold text-amber-400">
+                        <span className="tabular-clock text-sm font-semibold text-[#60a5fa]">
                           {formatClockMs(ev.wordStartMs)}
                         </span>
-                        <span className="rounded border border-red-900/70 bg-red-950/40 px-1.5 py-0.5 font-mono text-[11px] text-red-300">
+                        <span className="rounded-full bg-[#d7361f]/25 px-2.5 py-0.5 font-mono text-xs font-medium text-[#fda4af]">
                           {maskedWordsLabel}
                         </span>
-                        <span className="tabular-clock text-[11px] text-stone-500">
-                          fires @{formatClockMs(triggerStartMs)}
-                        </span>
                       </div>
-                      <p className="text-xs text-stone-300">
+                      <p className="text-sm leading-snug text-white/90">
                         {censorDisplayText(ev.cueText, filterWords, revealWords)}
                       </p>
+                      <p className="tabular-clock text-xs text-[#8c9298]">
+                        Triggers at {formatClockMs(triggerStartMs)} (-{btLatencyMs}ms BT)
+                      </p>
                     </div>
-                    <div className="shrink-0 text-right">
+                    <div className="shrink-0">
                       <span
-                        className={`tabular-clock inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold ${
+                        className={`tabular-clock inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ${
                           isLiveNow
-                            ? 'bg-red-900/60 text-red-200'
+                            ? 'bt-alert-btn'
                             : msUntilTrigger <= 5000
-                              ? 'bg-amber-950/60 text-amber-300'
-                              : 'bg-stone-950 text-stone-400'
+                              ? 'bg-[#ff8a00]/25 text-[#ffb357]'
+                              : 'bg-white/[0.07] text-[#a0a5aa]'
                         }`}
                       >
-                        <Clock className="h-3 w-3" aria-hidden="true" />
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{isLiveNow ? 'MASKING' : `in ${formatCountdownMs(msUntilTrigger)}`}</span>
                       </span>
                     </div>
@@ -254,9 +216,9 @@ export function TimelinePanel({
             )}
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8c9298]" aria-hidden="true" />
               <label htmlFor={scriptSearchId} className="sr-only">
                 Search loaded subtitle lines
               </label>
@@ -265,12 +227,12 @@ export function TimelinePanel({
                 type="text"
                 value={scriptSearch}
                 onChange={(e) => setScriptSearch(e.target.value)}
-                placeholder="Search dialogue line to jump..."
-                className="w-full rounded-lg border border-stone-800 bg-black py-2 pl-9 pr-3 text-xs text-stone-200 placeholder:text-stone-500"
+                placeholder="Search any line to jump..."
+                className="w-full rounded-xl border border-white/15 bg-black/30 py-2.5 pl-10 pr-3.5 text-sm text-white placeholder:text-[#8c9298]"
               />
             </div>
 
-            <div className="max-h-[38dvh] space-y-1.5 overflow-y-auto pr-1">
+            <div className="space-y-2">
               {filteredCues.map((cue) => {
                 const isCurrent = cue.index === activeCueIndex;
                 const hasFlag = flaggedEvents.some((ev) => ev.cueIndex === cue.index);
@@ -279,23 +241,23 @@ export function TimelinePanel({
                     key={`${cue.id}-${cue.index}`}
                     type="button"
                     onClick={() => onJumpToMs(cue.startMs)}
-                    className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                    className={`flex min-h-[54px] w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
                       isCurrent
-                        ? 'border-amber-600 bg-amber-950/35'
+                        ? 'border-[#4789f0] bg-[#4789f0]/15'
                         : hasFlag
-                          ? 'border-red-950/70 bg-[#0d0505] hover:border-red-800'
-                          : 'border-stone-900 bg-black hover:border-stone-700'
+                          ? 'border-[#fd533b]/35 bg-[#d7361f]/10 hover:border-[#fd533b]/70'
+                          : 'border-white/[0.06] bg-black/25 hover:border-white/20'
                     }`}
                   >
-                    <span className="tabular-clock shrink-0 pt-0.5 text-[11px] font-mono text-amber-500">
+                    <span className="tabular-clock shrink-0 pt-0.5 font-mono text-xs font-semibold text-[#60a5fa]">
                       {formatClockMs(cue.startMs, false)}
                     </span>
-                    <span className="min-w-0 flex-1 text-xs leading-relaxed text-stone-200">
+                    <span className="min-w-0 flex-1 text-sm leading-relaxed text-white/90">
                       {censorDisplayText(cue.text, filterWords, revealWords)}
                     </span>
                     {hasFlag && (
                       <AlertTriangle
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#fd533b]"
                         aria-label="Contains flagged word"
                       />
                     )}

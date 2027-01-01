@@ -71,7 +71,7 @@ export function FilterModal({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className="theater-dialog shadow-2xl shadow-black"
+      className="bt-dialog shadow-2xl shadow-black"
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -80,21 +80,21 @@ export function FilterModal({
         if (e.target === dialogRef.current) onClose();
       }}
     >
-      <div className="flex max-h-[85dvh] flex-col bg-[#060403]">
-        <div className="flex items-center justify-between border-b border-amber-950/60 px-4 py-3">
-          <div>
-            <h2 id={titleId} className="text-base font-semibold text-amber-400">
-              Filter Words &amp; Cue Padding
+      <div className="flex max-h-[85dvh] flex-col">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <h2 id={titleId} className="text-base font-semibold text-white">
+              Censored words
             </h2>
-            <p className="text-xs text-stone-400">
-              {filterWords.length} active terms • Stored locally on device
-            </p>
+            <span className="rounded-full bg-[#4789f0]/15 px-2.5 py-0.5 text-xs font-semibold text-[#4789f0]">
+              {filterWords.length}
+            </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close filter settings"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-amber-950/70 bg-black text-amber-500 hover:border-amber-700"
+            aria-label="Close censored words"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/80 hover:bg-white/10"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -102,20 +102,20 @@ export function FilterModal({
 
         <div className="space-y-4 overflow-y-auto p-4">
           {/* Sub-cue padding controls */}
-          <section className="rounded-xl border border-amber-950/60 bg-black p-3">
+          <section className="bt-card p-3.5">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-amber-500">
-                Word Mask Envelope Padding
+              <span className="text-sm font-medium text-white">
+                Mute Buffer Padding
               </span>
-              <span className="tabular-clock text-xs text-stone-400">
+              <span className="tabular-clock text-xs font-semibold text-[#4789f0]">
                 -{prePadMs}ms / +{postPadMs}ms
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <div className="flex justify-between text-xs text-stone-300">
-                  <label htmlFor={prePadId}>Pre-Word Lead Pad</label>
-                  <span className="tabular-clock text-amber-400">{prePadMs} ms</span>
+                <div className="flex justify-between text-xs text-[#a0a5aa]">
+                  <label htmlFor={prePadId}>Before word</label>
+                  <span className="tabular-clock font-semibold text-[#4789f0]">{prePadMs} ms</span>
                 </div>
                 <input
                   id={prePadId}
@@ -125,13 +125,13 @@ export function FilterModal({
                   step={25}
                   value={prePadMs}
                   onChange={(e) => onUpdatePadding(Number(e.target.value), postPadMs)}
-                  className="theater-slider"
+                  className="bt-range"
                 />
               </div>
               <div>
-                <div className="flex justify-between text-xs text-stone-300">
-                  <label htmlFor={postPadId}>Post-Word Tail Pad</label>
-                  <span className="tabular-clock text-amber-400">{postPadMs} ms</span>
+                <div className="flex justify-between text-xs text-[#a0a5aa]">
+                  <label htmlFor={postPadId}>After word</label>
+                  <span className="tabular-clock font-semibold text-[#4789f0]">{postPadMs} ms</span>
                 </div>
                 <input
                   id={postPadId}
@@ -141,27 +141,27 @@ export function FilterModal({
                   step={25}
                   value={postPadMs}
                   onChange={(e) => onUpdatePadding(prePadMs, Number(e.target.value))}
-                  className="theater-slider"
+                  className="bt-range"
                 />
               </div>
             </div>
           </section>
 
           {/* Script masking toggle */}
-          <div className="flex items-center justify-between rounded-xl border border-amber-950/60 bg-black px-3 py-2.5">
+          <div className="bt-card flex items-center justify-between gap-3 px-4 py-3">
             <div>
-              <p className="text-sm font-medium text-stone-200">Reveal Unmasked Words</p>
-              <p className="text-xs text-stone-400">Keep off in the theater to redact script spoilers</p>
+              <p className="text-sm font-medium text-white">Reveal words in script</p>
+              <p className="text-xs text-[#8c9298]">Keep redacted to hide profanity when glancing</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={revealWords}
               onClick={() => onToggleRevealWords(!revealWords)}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                 revealWords
-                  ? 'border-red-800 bg-red-950/40 text-red-300'
-                  : 'border-amber-900/70 bg-amber-950/20 text-amber-400'
+                  ? 'border-[#fd533b]/50 bg-[#d7361f]/20 text-[#fd533b]'
+                  : 'border-[#4789f0]/40 bg-[#4789f0]/15 text-[#60a5fa]'
               }`}
             >
               {revealWords ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
@@ -180,13 +180,13 @@ export function FilterModal({
                 type="text"
                 value={newWord}
                 onChange={(e) => setNewWord(e.target.value)}
-                placeholder="Add custom word or phrase..."
-                className="w-full rounded-lg border border-amber-900/70 bg-black px-3 py-2 text-sm text-stone-100 placeholder:text-stone-500"
+                placeholder="Add custom word..."
+                className="w-full rounded-xl border border-white/20 bg-black/30 px-3.5 py-2.5 text-sm text-white placeholder:text-[#8c9298]"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-amber-700 bg-amber-950/50 px-3.5 text-sm font-medium text-amber-300 hover:bg-amber-900/40"
+              className="bt-primary-btn inline-flex min-h-[46px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Add</span>
@@ -196,7 +196,7 @@ export function FilterModal({
           {/* Search & Reset bar */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8c9298]" aria-hidden="true" />
               <label htmlFor={searchInputId} className="sr-only">
                 Search filter words
               </label>
@@ -205,33 +205,33 @@ export function FilterModal({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter list..."
-                className="w-full rounded-lg border border-stone-800 bg-black py-2 pl-9 pr-3 text-sm text-stone-200 placeholder:text-stone-500"
+                placeholder="Search list..."
+                className="w-full rounded-xl border border-white/10 bg-black/25 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-[#8c9298]"
               />
             </div>
             <button
               type="button"
               onClick={handleResetDefaults}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-stone-800 bg-black px-3 text-xs font-medium text-stone-300 hover:border-amber-800 hover:text-amber-400"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 text-xs font-semibold text-white/90 hover:bg-white/10"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset Defaults</span>
+              <span>Restore defaults</span>
             </button>
           </div>
 
-          {/* Word chips list */}
+          {/* Word items list matching BooTube extension .word-item */}
           <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2" aria-label="Filtered profanity terms">
             {visibleWords.map((word) => (
               <li
                 key={word}
-                className="flex items-center justify-between rounded-lg border border-stone-800/90 bg-black px-3 py-1.5"
+                className="flex min-h-[46px] items-center justify-between rounded-xl border border-white/[0.04] bg-white/[0.05] px-3.5 py-1.5"
               >
-                <span className="text-sm font-mono text-stone-200">{word}</span>
+                <span className="text-sm font-normal tracking-wide text-white">{word}</span>
                 <button
                   type="button"
                   onClick={() => handleRemoveWord(word)}
                   aria-label={`Remove ${word}`}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-md text-stone-400 hover:bg-red-950/40 hover:text-red-400"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-white/55 hover:bg-[#d7361f]/20 hover:text-[#fd533b]"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
